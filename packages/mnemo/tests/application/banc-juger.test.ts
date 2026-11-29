@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CasContexte, Prejugement } from '../../src/application/banc-contexte.ts';
-import { accepterSures, annuler, estJuge, messagesARelire, ordreDePresentation, prochaine, prochainMessage, progression, repondre, repondreMessage } from '../../src/application/banc-juger.ts';
+import { accepterSures, annuler, estJuge, messagesARelire, suretesARelire, ordreDePresentation, prochaine, prochainMessage, progression, repondre, repondreMessage } from '../../src/application/banc-juger.ts';
 import type { AJuger, ReponseMessage } from '../../src/application/banc-juger.ts';
 
 const aJuger = (nom: string, chemins: string[], extra: Partial<CasContexte> = {}): CasContexte => ({
@@ -198,6 +198,15 @@ describe('propositions du juge', () => {
 		expect(cas[5]).toEqual(valide);
 		expect(cas[6]).toEqual(saute);
 		expect(CAS[2]!.valideLe).toBeUndefined();
+	});
+
+	it('accepter les sûres au seuil choisi : 0,7 prend aussi l’incertain, 0 tout message aux propositions complètes', () => {
+		// incertain : 0,95 et 0,5 → sûreté 0,5 ; très incertain 0,3 ; incomplet jamais ; sans proposition jamais
+		expect(suretesARelire(CAS)).toEqual([0.3, 0.5, 0.9]);
+		expect(accepterSures(CAS, 0).acceptes).toBe(3);
+		const { cas } = accepterSures(CAS, 0);
+		for (const i of [0, 4]) expect(cas[i]!.valideLe).toBeUndefined();
+		expect(accepterSures(CAS, 1).acceptes).toBe(0);
 	});
 
 	it('accepter les sûres garde un jugement déjà donné à la main', () => {

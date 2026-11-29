@@ -256,6 +256,12 @@ export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, dep
 	// comme le service : un message répondu (validé ou « Rien d'utile ici ») ou passé n'est plus à juger
 	const aJuger = (c: Cas) => !c.valide && !c.silence && !c.saute;
 	const aRelire = (c: Cas) => aJuger(c) && c.propositions !== null;
+	/** Comme le service : la plus basse confiance du juge parmi les candidates ; null si une candidate n'a pas de proposition. */
+	const surete = (c: Cas): number | null => {
+		const p = c.propositions;
+		if (p === null || c.candidates.some((x) => p[x.chemin] === undefined)) return null;
+		return Math.min(1, ...c.candidates.map((x) => p[x.chemin]!.confiance));
+	};
 	const paires = (c: Cas) => (c.valide ? Object.values(c.jugements).filter((j) => j !== 'indecise').length : 0);
 	/** Comme le service : le plus récent des essais réussis de l'historique et des dates des notes apprises ; null : jamais appris. */
 	const dernierApprentissage = (): string | null => {
@@ -315,6 +321,10 @@ export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, dep
 				valides: presents.filter((c) => c.valide).length,
 				aJuger: banc.filter(aJuger).length,
 				aRelire: banc.filter(aRelire).length,
+				suretes: banc.flatMap((c) => {
+					const v = aRelire(c) ? surete(c) : null;
+					return v === null ? [] : [v];
+				}),
 				aPrejuger: banc.filter((c) => aJuger(c) && c.propositions === null).length,
 				silences: banc.filter((c) => c.silence).length,
 				sautes: banc.filter((c) => c.saute).length,
@@ -485,11 +495,14 @@ export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, dep
 		return { indice: a[0]!.indice };
 	}
 
-	function accepterSures(): ReponseAccepterSures {
+	function accepterSures(corps: Record<string, unknown>): ReponseAccepterSures {
+		const seuil = corps['seuil'] === undefined ? SEUIL_SUR : corps['seuil'];
+		if (typeof seuil !== 'number' || seuil < 0 || seuil > 1) throw new ErreurApi('Champ « seuil » : un nombre de 0 à 1.', 400);
 		const avantGeste: { indice: number; cas: Cas }[] = [];
 		banc.forEach((c, indice) => {
 			const p = c.propositions;
-			if (!aRelire(c) || p === null || !c.candidates.every((x) => (p[x.chemin]?.confiance ?? 0) >= SEUIL_SUR)) return;
+			const v = surete(c);
+			if (!aRelire(c) || p === null || v === null || v < seuil) return;
 			avantGeste.push({ indice, cas: structuredClone(c) });
 			// un jugement déjà donné à la main est gardé
 			c.jugements = { ...Object.fromEntries(c.candidates.map((x) => [x.chemin, p[x.chemin]!.jugement])), ...c.jugements };
@@ -528,7 +541,7 @@ export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, dep
 				case ROUTES.entrainementAnnuler:
 					return annuler();
 				case ROUTES.entrainementAccepterSures:
-					return accepterSures();
+					return accepterSures(corps);
 				default:
 					return undefined;
 			}

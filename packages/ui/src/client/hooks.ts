@@ -46,6 +46,7 @@ import {
 	type SessionTermineeVue,
 	type TrouveVue,
 	type DemandePreparer,
+	type DemandeAccepterSures,
 	type ReponseAccepterSures,
 	type ReponseAnnulation,
 	type DemandeReponseMessage,
@@ -639,7 +640,8 @@ export type ActionsEntrainement = {
 	apprendre(): Promise<void>;
 	arreter(): Promise<void>;
 	revenir(): Promise<void>;
-	accepterSures(): Promise<number>;
+	/** `seuil` : 0 à 1. */
+	accepterSures(seuil: number): Promise<number>;
 	annuler(): Promise<number>;
 	repondre(d: DemandeReponseMessage): Promise<number | null>;
 };
@@ -664,8 +666,8 @@ export function useActionsEntrainement(): ActionsEntrainement {
 			apprendre: () => vue(ROUTES.entrainementApprendre),
 			arreter: () => vue(ROUTES.entrainementArreter),
 			revenir: () => vue(ROUTES.entrainementRevenir),
-			async accepterSures() {
-				const r = await api.envoyer<ReponseAccepterSures>(ROUTES.entrainementAccepterSures);
+			async accepterSures(seuil) {
+				const r = await api.envoyer<ReponseAccepterSures>(ROUTES.entrainementAccepterSures, { seuil } satisfies DemandeAccepterSures);
 				recharger();
 				return r.acceptes;
 			},

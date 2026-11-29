@@ -1,14 +1,20 @@
 // @vitest-environment happy-dom
 import { ROUTES, type VueEntrainement } from '@mnemo/contrat';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../../src/client/api.ts';
 import { Entrainer } from '../../src/composants/memoire/entrainer/Entrainer.tsx';
 import { etapeUtile, jugesDepuisApprentissage, lignesDeNote, suiteDuVerdict } from '../../src/memoire/entrainement.ts';
 import { FournisseurNavigation } from '../../src/navigation.tsx';
 import { creerFauxClient, rendreAvecClient } from '../aides/faux-client.tsx';
+import { stockage } from '../aides/stockage.ts';
 
-afterEach(cleanup);
+// le seuil d’« Accepter les sûres » est retenu dans le navigateur : chaque test part d’un stockage vide
+beforeEach(() => void stockage());
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
 
 const REFUSE = 'Refusé : la note ordonne le classement, sans %';
 const DEPART = 'Note de départ, à entraîner : elle ordonne le classement, sans %';
@@ -23,7 +29,7 @@ function vue(o: Partial<Omit<VueEntrainement, 'banc'>> & { banc?: Partial<VueEnt
 		},
 		avancement: null,
 		// sans apprentissage, tous les messages validés sont nouveaux
-		banc: { messages: 0, valides: 0, aJuger: 0, aRelire: 0, aPrejuger: 0, silences: 0, sautes: 0, paires: 0, nouveauxDepuisApprentissage: banc?.valides ?? 0, ...banc },
+		banc: { messages: 0, valides: 0, aJuger: 0, aRelire: 0, suretes: [], aPrejuger: 0, silences: 0, sautes: 0, paires: 0, nouveauxDepuisApprentissage: banc?.valides ?? 0, ...banc },
 		tache: null,
 		historique: [],
 		juge: { disponible: true },
@@ -89,11 +95,11 @@ describe('Mémoire › Entraîner', () => {
 	});
 
 	it('à juger : Juger mis en avant, « Relire (n) », « Accepter les sûres », coût du pré-jugement dit avant', async () => {
-		monter(vue({ banc: { messages: 6, valides: 2, aJuger: 4, aRelire: 2, aPrejuger: 2, paires: 6 } }));
+		monter(vue({ banc: { messages: 6, valides: 2, aJuger: 4, aRelire: 2, suretes: [0.95, 0.6], aPrejuger: 2, paires: 6 } }));
 		const juger = await etape(/Juger/);
 		expect(juger.getAttribute('aria-current')).toBe('step');
 		expect(within(juger).getByRole('button', { name: 'Relire (2)' }).getAttribute('aria-disabled')).toBeNull();
-		expect(within(juger).getByRole('button', { name: 'Accepter les sûres' })).toBeTruthy();
+		expect(within(juger).getByRole('button', { name: 'Accepter les sûres (1)' }).getAttribute('aria-disabled')).toBeNull();
 		expect(juger.textContent).toContain('2 appels à Claude Code, un par message, sur l’abonnement Claude.');
 		expect(juger.textContent).toContain('dont 2 pré-jugés par Claude, à relire');
 	});
@@ -212,10 +218,31 @@ describe('Mémoire › Entraîner', () => {
 		expect((await within(carte).findByRole('alert')).textContent).toContain('Une tâche est déjà en cours');
 	});
 
-	it('« Accepter les sûres » : le nombre validé, puis « Annuler » appelle la route', async () => {
-		const faux = monter(vue({ banc: { messages: 4, aJuger: 4, aRelire: 2 } }), { [ROUTES.entrainementAccepterSures]: { acceptes: 1 }, [ROUTES.entrainementAnnuler]: { indice: 2 } });
+	it('« Accepter les sûres » : le seuil choisi compte les messages et part avec la demande', async () => {
+		const faux = monter(vue({ banc: { messages: 4, aJuger: 4, aRelire: 3, suretes: [0.95, 0.6, 0.3] } }), { [ROUTES.entrainementAccepterSures]: { acceptes: 3 } });
 		const carte = await etape(/Juger/);
-		await act(async () => within(carte).getByRole('button', { name: 'Accepter les sûres' }).click());
+		const seuil = within(carte).getByRole('combobox', { name: 'Seuil de confiance' }) as HTMLSelectElement;
+		expect(seuil.value).toBe('0.9');
+		await act(async () => fireEvent.change(seuil, { target: { value: '0.5' } }));
+		expect(within(carte).getByRole('button', { name: 'Accepter les sûres (2)' })).toBeTruthy();
+		await act(async () => fireEvent.change(seuil, { target: { value: '0' } }));
+		await act(async () => within(carte).getByRole('button', { name: 'Accepter toutes les propositions (3)' }).click());
+		expect(faux.api.envoyer).toHaveBeenCalledWith(ROUTES.entrainementAccepterSures, { seuil: 0 });
+		expect((await within(carte).findByRole('status')).textContent).toContain('3 messages validés');
+	});
+
+	it('« Accepter les sûres » : aucun message au seuil, grisé avec sa raison', async () => {
+		monter(vue({ banc: { messages: 4, aJuger: 4, aRelire: 2, suretes: [0.6] } }));
+		const carte = await etape(/Juger/);
+		const bouton = within(carte).getByRole('button', { name: 'Accepter les sûres (0)' });
+		expect(bouton.getAttribute('aria-disabled')).toBe('true');
+		expect(document.getElementById(bouton.getAttribute('aria-describedby')!)!.textContent).toBe('Aucun message sûr à 90 % ou plus : baisser le seuil ou les relire.');
+	});
+
+	it('« Accepter les sûres » : le nombre validé, puis « Annuler » appelle la route', async () => {
+		const faux = monter(vue({ banc: { messages: 4, aJuger: 4, aRelire: 2, suretes: [0.95] } }), { [ROUTES.entrainementAccepterSures]: { acceptes: 1 }, [ROUTES.entrainementAnnuler]: { indice: 2 } });
+		const carte = await etape(/Juger/);
+		await act(async () => within(carte).getByRole('button', { name: 'Accepter les sûres (1)' }).click());
 		expect((await within(carte).findByRole('status')).textContent).toContain('1 message validé avec les propositions sûres.');
 		await act(async () => within(carte).getByRole('button', { name: 'Annuler' }).click());
 		expect(faux.api.envoyer).toHaveBeenCalledWith(ROUTES.entrainementAnnuler);

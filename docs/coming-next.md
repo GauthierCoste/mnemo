@@ -16,7 +16,7 @@
 - **Train the confidence score from the interface (26/11/2026, 1.10.0).** Mémoire › Entraîner: prepare real messages
   from your sessions, judge each one whole (« Utile », « Pas utile », « Je ne sais pas », « Rien d’utile ici »; keyboard
   too), have Claude pre-judge them (one Claude Code call per message, on your subscription, without tools or MCP) and
-  validate them, « Accepter les sûres » at 90 % or more, then learn: the verdict in plain words, the missed criteria,
+  validate them, « Accepter les sûres » from a chosen threshold (90 % by default, down to all), then learn: the verdict in plain words, the missed criteria,
   « Revenir au modèle d’avant », a history of 10 learnings. Mnemo ships starting weights (order only, without % or
   injection) so a new installation ranks from the start. With `entrainement.automatique` (on by default), the service
   learns again in the background, at most once a day, on the validated judgements plus your gestures taken as implicit

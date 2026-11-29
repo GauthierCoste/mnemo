@@ -18,7 +18,7 @@
 import type { BilanExtraction, MessageAExtraire } from './banc-extraire.ts';
 import { fusionnerCas, messagesAExtraire } from './banc-extraire.ts';
 import type { CasContexte, Jugement } from './banc-contexte.ts';
-import { accepterSures, aJuger, estJuge, messagesARelire, ordreDePresentation, prochainMessage, progression, repondreMessage } from './banc-juger.ts';
+import { accepterSures, aJuger, suretesARelire, estJuge, messagesARelire, ordreDePresentation, prochainMessage, progression, repondreMessage } from './banc-juger.ts';
 import type { ReponseMessage } from './banc-juger.ts';
 import { jeuDApprentissage } from './apprendre-note.ts';
 import type { Implicite, JeuDApprentissage, OptionsApprentissage, RapportDApprentissage } from './apprendre-note.ts';
@@ -102,7 +102,7 @@ export type ImplicitesDApprentissage = readonly Implicite[] | ((signal: AbortSig
 /** `seuil` : le seuil d'injection où le modèle a été mesuré (0 à 1) ; null : pas mesuré (note de départ, jamais apprise). */
 export type NoteDuNiveau = { niveau: NiveauDeNote; etat: EtatDuModele; origine: 'appris' | 'depart' | 'non_appris'; date: string | null; seuil: number | null; verdict: string; criteres: string[]; refus: string[] };
 /** `nouveauxDepuisApprentissage` : messages jugés depuis le dernier apprentissage (`nouveauxDepuis`), tous sans apprentissage. */
-export type BancEntrainement = { messages: number; valides: number; aJuger: number; aRelire: number; aPrejuger: number; silences: number; sautes: number; paires: number; nouveauxDepuisApprentissage: number };
+export type BancEntrainement = { messages: number; valides: number; aJuger: number; aRelire: number; suretes: number[]; aPrejuger: number; silences: number; sautes: number; paires: number; nouveauxDepuisApprentissage: number };
 /** `remplace` : le modèle de cet essai a remplacé le modèle d'alors (faux : l'ancien est gardé). */
 export type ResultatApprentissage = {
 	date: string;
@@ -163,7 +163,7 @@ export const ANNULATIONS_MAX = 50;
 export const SYNTHESE_MAX = 300;
 /** Erreur gardée d'un essai dans l'historique. */
 export const ERREUR_MAX = 300;
-/** Seuil de confiance de « Accepter les sûres » (D5). */
+/** Seuil de confiance de « Accepter les sûres » par défaut (D5) ; l'utilisateur le règle. */
 export const SEUIL_SUR = 0.9;
 
 const OPERATIONS: Record<GenreTache, string> = { preparer: 'préparer des messages', prejuger: 'pré-juger avec Claude', apprendre: 'apprendre la note' };
@@ -304,7 +304,8 @@ export type Entrainement = {
 	message(indice?: number): Promise<MessageAJuger | null>;
 	repondre(indice: number, reponse: ReponseMessage): Promise<{ suivant: number | null }>;
 	annuler(): Promise<{ indice: number }>;
-	accepterSures(): Promise<{ acceptes: number }>;
+	/** `seuil` : 0 à 1 (`SEUIL_SUR` par défaut). */
+	accepterSures(seuil?: number): Promise<{ acceptes: number }>;
 	/** La tâche en cours (null : aucune). */
 	tache(): TacheEntrainement | null;
 	/** Arrête la tâche en cours et attend sa fin (arrêt du service). */
@@ -466,6 +467,7 @@ export function creerEntrainement(p: PortsEntrainement): Entrainement {
 					valides: pr.messagesJuges,
 					aJuger: pr.messages - pr.messagesJuges,
 					aRelire: pr.aRelire,
+					suretes: suretesARelire(cas),
 					aPrejuger: cas.filter(aPrejuger).length,
 					silences: pr.silences,
 					sautes: pr.sautes,
@@ -654,9 +656,10 @@ export function creerEntrainement(p: PortsEntrainement): Entrainement {
 			});
 		},
 
-		accepterSures() {
+		accepterSures(seuil = SEUIL_SUR) {
+			if (!Number.isFinite(seuil) || seuil < 0 || seuil > 1) return Promise.reject(new ErreurEntrainement('refuse', 'Seuil : de 0 à 100 %.'));
 			return ecrire((cas) => {
-				const r = accepterSures(cas, SEUIL_SUR, { maintenant: p.maintenant().toISOString() });
+				const r = accepterSures(cas, seuil, { maintenant: p.maintenant().toISOString() });
 				if (r.acceptes === 0) return { cas: null, resultat: { acceptes: 0 } };
 				const avant = cas.flatMap((c, indice) => (r.cas[indice] !== c ? [{ indice, cas: c }] : []));
 				annulations.push({ avant });

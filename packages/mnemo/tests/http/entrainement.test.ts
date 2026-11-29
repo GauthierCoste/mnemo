@@ -173,6 +173,9 @@ describe('routes de l’entraînement de la note', () => {
 		expect((await api(c).post(ROUTES.entrainementMessage, { indice: 0, jugements: { 'a.md': 'pertinente' }, resteNonUtile: true, silence: true })).statut).toBe(409);
 		expect((await api(c).post(ROUTES.entrainementMessage, { indice: 0, jugements: { 'a.md': 'pertinente' }, resteNonUtile: false })).corps).toEqual({ suivant: 1 });
 		expect(lireBanc(c.racine)[0]).toMatchObject({ jugements: { 'a.md': 'pertinente' }, valideLe: expect.any(String) });
+		expect(((await api(c).get(ROUTES.entrainement)).corps as VueEntrainement).banc.suretes).toEqual([0.97]);
+		for (const corps of [{ seuil: 1.2 }, { seuil: -0.1 }, { seuil: '0,9' }, { autre: 1 }]) expect((await api(c).post(ROUTES.entrainementAccepterSures, corps)).statut).toBe(400);
+		expect((await api(c).post(ROUTES.entrainementAccepterSures, { seuil: 0.98 })).corps).toEqual({ acceptes: 0 });
 		expect((await api(c).post(ROUTES.entrainementAccepterSures)).corps).toEqual({ acceptes: 1 });
 		expect(lireBanc(c.racine)[1]).toMatchObject({ jugements: { 'c.md': 'non_pertinente' } });
 		expect((await api(c).post(ROUTES.entrainementAnnuler)).corps).toEqual({ indice: 1 });

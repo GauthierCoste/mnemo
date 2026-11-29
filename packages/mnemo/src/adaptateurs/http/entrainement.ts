@@ -228,6 +228,16 @@ function nombreAPreparer(brut: unknown): number | undefined {
 	return n;
 }
 
+/** `{ seuil? }` d'« Accepter les sûres » (0 à 1) ; sinon 400. */
+function seuilDesSures(brut: unknown): number | undefined {
+	if (!estObjet(brut)) throw new ErreurHttp(400, 'Corps attendu : { seuil? }.');
+	for (const cle of Object.keys(brut)) if (cle !== 'seuil') throw new ErreurHttp(400, `Champ inconnu « ${cle} ».`);
+	const seuil = brut['seuil'];
+	if (seuil === undefined) return undefined;
+	if (typeof seuil !== 'number' || !Number.isFinite(seuil) || seuil < 0 || seuil > 1) throw new ErreurHttp(400, 'Champ « seuil » : un nombre de 0 à 1.');
+	return seuil;
+}
+
 const indiceValide = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
 /** La réponse à un message (`DemandeReponseMessage`) ; sinon 400. */
@@ -342,7 +352,11 @@ export function routesEntrainement(e: Entrainement, o: { enFond(tache: Promise<u
 		{
 			methode: 'POST',
 			chemin: ROUTES.entrainementAccepterSures,
-			action: async () => ({ statut: 200, corps: (await traduire(() => e.accepterSures())) satisfies ReponseAccepterSures }),
+			corps: 'json',
+			action: async (r) => {
+				const seuil = seuilDesSures(await r.json());
+				return { statut: 200, corps: (await traduire(() => e.accepterSures(seuil))) satisfies ReponseAccepterSures };
+			},
 		},
 	];
 }

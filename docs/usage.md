@@ -825,9 +825,12 @@ proposition is preselected on the judging screen, marked « Claude » with its c
 or validate it. A proposition never replaces a judgement you gave, and counts only once its message is validated.
 « Stop » keeps the propositions already received. Not available when Claude Code cannot be found on the computer.
 
-**Accept confident ones** validates at once each message where Claude proposed an answer for every
-note, each with a confidence of 90 % or more; a judgement you gave by hand is kept. The others wait for your review.
-« Cancel » undoes it.
+**Accept confident ones (n)** validates at once each message where Claude proposed an answer for every
+note, each with a confidence at least the chosen threshold; a judgement you gave by hand is kept. The others wait for your
+review. The threshold is chosen next to the button, « from 90 % » by default, from 100 % down to 50 %, or « all »: every
+message where each note has a proposal, whatever Claude's confidence. The button counts the messages it will validate at
+that threshold (greyed, with the reason, when there are none); the threshold is remembered on this computer. « Cancel »
+undoes it.
 
 **3. Train**. « Train the score » learns one model per level on your validated judgements, outside the
 thread of the service (the sessions are not slowed down), and checks the acceptance criteria (see

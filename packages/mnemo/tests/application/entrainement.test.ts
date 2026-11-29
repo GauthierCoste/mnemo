@@ -142,7 +142,7 @@ describe("entraînement de la note : l'état", () => {
 		const { e } = faux(cas, { modeles, avant: true });
 		const etat = await e.etat();
 		// validé le 25/11, après le modèle appris le 20/11 : nouveau
-		expect(etat.banc).toEqual({ messages: 3, valides: 1, aJuger: 2, aRelire: 1, aPrejuger: 1, silences: 0, sautes: 1, paires: 2, nouveauxDepuisApprentissage: 1 });
+		expect(etat.banc).toEqual({ messages: 3, valides: 1, aJuger: 2, aRelire: 1, suretes: [0.5], aPrejuger: 1, silences: 0, sautes: 1, paires: 2, nouveauxDepuisApprentissage: 1 });
 		expect(etat.note.avant).toBe(true);
 		expect(etat.note.niveaux).toEqual([
 			{
@@ -431,6 +431,16 @@ describe("entraînement de la note : la file d'écriture", () => {
 		expect(await e2.accepterSures()).toEqual({ acceptes: 0 });
 		expect(etat2.ecritures).toBe(0);
 		expect(etat.ecritures).toBe(ecritures);
+	});
+
+	it('« Accepter les sûres » au seuil choisi ; la vue donne la sûreté de chaque message à relire ; seuil hors de 0 à 1 refusé', async () => {
+		const p = (confiance: number): Prejugement => ({ jugement: 'pertinente', confiance, raison: '' });
+		const { e } = faux([unCas('m1', ['a.md'], { prejugements: { 'a.md': p(0.6) } }), unCas('m2', ['b.md', 'c.md'], { prejugements: { 'b.md': p(0.95), 'c.md': p(0.4) } }), unCas('m3', ['d.md', 'e.md'], { prejugements: { 'd.md': p(0.99) } })]);
+		expect((await e.etat()).banc.suretes.toSorted()).toEqual([0.4, 0.6]);
+		await expect(e.accepterSures(1.5)).rejects.toMatchObject({ genre: 'refuse' });
+		expect(await e.accepterSures(0.5)).toEqual({ acceptes: 1 });
+		expect(await e.accepterSures(0)).toEqual({ acceptes: 1 });
+		expect((await e.etat()).banc.suretes).toEqual([]);
 	});
 
 	it('le message à juger : ceux à relire d’abord, candidates dans l’ordre de présentation, synthèse coupée, propositions et jugements, précédent seulement s’il est joint', async () => {

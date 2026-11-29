@@ -327,11 +327,19 @@ export const memoire = {
 				dontARelire: (n: number) => `, dont ${n} pré-jugés par Claude, à relire`,
 				bouton: 'Juger',
 				relire: (n: number) => `Relire (${n})`,
-				accepter: 'Accepter les sûres',
-				accepterTitre: 'Valide les messages dont Claude est sûr à 90 % ou plus pour chaque fiche',
+				/** `n` : messages validés à ce seuil ; `tout` : seuil 0 (toutes les propositions). */
+				accepter: (n: number, tout: boolean) => (tout ? `Accepter toutes les propositions (${n})` : `Accepter les sûres (${n})`),
+				/** Infobulle ; `seuil` arrive mis en forme (« 90 % »), vide pour le seuil 0. */
+				accepterTitre: (seuil: string) =>
+					seuil === '' ? 'Valide sans relecture tous les messages dont chaque fiche a une proposition de Claude' : `Valide sans relecture les messages dont Claude est sûr à ${seuil} ou plus pour chaque fiche`,
+				seuil: 'Seuil de confiance',
+				seuilPrefixe: 'dès',
+				/** Une option du seuil : « 90 % », « tout » pour 0. */
+				seuilOption: (seuil: string) => (seuil === '' ? 'tout' : seuil),
 				preparerDAbord: 'Préparer d’abord des messages.',
 				tousJuges: 'Tous les messages préparés sont jugés.',
-				aucunSur: 'Aucun message sûr à 90 % ou plus : les relire.',
+				/** `seuil` vide : seuil 0, aucun message aux propositions complètes. */
+				aucunSur: (seuil: string) => (seuil === '' ? 'Aucun message n’a une proposition pour chaque fiche : les relire.' : `Aucun message sûr à ${seuil} ou plus : baisser le seuil ou les relire.`),
 				acceptes: (n: number) => `${accorder(n, 'message validé', 'messages validés')} avec les propositions sûres.`,
 				claudeIntrouvable: 'Claude Code est introuvable sur ce poste.',
 				dejaProposees: 'Chaque message à juger a déjà ses propositions.',

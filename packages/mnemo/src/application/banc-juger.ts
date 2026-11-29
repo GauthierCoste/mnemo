@@ -171,18 +171,41 @@ export function repondreMessage(cas: readonly CasContexte[], indice: number, rep
 }
 
 /**
- * « Accepter les sûres » (spec D5) : chaque message à juger dont les propositions couvrent toutes les candidates, toutes de
- * confiance au moins `seuil`, est validé avec ces propositions pour jugements (un jugement déjà donné à la main est gardé). Les
+ * La sûreté d'un message : la plus basse confiance du juge parmi ses candidates ; null si une candidate n'a pas de proposition
+ * (jamais accepté sans relecture, quel que soit le seuil). Sans candidate : 1.
+ */
+export function sureteDuMessage(c: CasContexte): number | null {
+	let surete = 1;
+	for (const x of c.candidates ?? []) {
+		const confiance = c.prejugements?.[x.chemin]?.confiance;
+		if (confiance === undefined) return null;
+		surete = Math.min(surete, confiance);
+	}
+	return surete;
+}
+
+/** Les sûretés des messages à relire dont toutes les candidates ont une proposition (pour régler le seuil d'« Accepter les sûres »). */
+export function suretesARelire(cas: readonly CasContexte[]): number[] {
+	return messagesARelire(cas).flatMap((i) => {
+		const surete = sureteDuMessage(cas[i]!);
+		return surete === null ? [] : [surete];
+	});
+}
+
+/**
+ * « Accepter les sûres » (spec D5) : chaque message à relire dont les propositions couvrent toutes les candidates, toutes de
+ * confiance au moins `seuil` (réglé par l'utilisateur, 0,9 par défaut ; 0 : toutes les propositions complètes), est validé avec ces propositions pour jugements (un jugement déjà donné à la main est gardé). Les
  * autres attendent la relecture. Rend les cas (copie) et le nombre de messages acceptés.
  */
 export function accepterSures(cas: readonly CasContexte[], seuil = 0.9, options: OptionsValidation = {}): { cas: CasContexte[]; acceptes: number } {
 	const valideLe = options.maintenant ?? new Date().toISOString();
 	let acceptes = 0;
 	const suivants = cas.map((c): CasContexte => {
-		if (!aJuger(c)) return c;
+		// seuls les messages à relire (au moins une proposition) : le compte du bouton est celui de `suretesARelire`
+		if (!aJuger(c) || propositions(c).length === 0) return c;
+		const surete = sureteDuMessage(c);
+		if (surete === null || surete < seuil) return c;
 		const candidates = c.candidates ?? [];
-		const sures = candidates.every((x) => (c.prejugements?.[x.chemin]?.confiance ?? -1) >= seuil);
-		if (!sures) return c;
 		acceptes++;
 		const proposes: Record<string, Jugement> = Object.fromEntries(candidates.map((x) => [x.chemin, c.prejugements![x.chemin]!.jugement]));
 		return { ...c, jugements: { ...proposes, ...c.jugements }, valideLe };

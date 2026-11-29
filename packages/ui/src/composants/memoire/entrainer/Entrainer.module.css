@@ -357,6 +357,22 @@
 	text-align: right;
 }
 
+.nombre select {
+	padding: 5px 8px;
+	background: var(--s2);
+	border: 1px solid var(--bd2);
+	border-radius: var(--r-2);
+	font: 12px var(--mono);
+	color: var(--tx);
+}
+
+/* « Accepter les sûres (n) » et son seuil restent ensemble quand la ligne passe à la ligne */
+.sures {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--esp-2);
+}
+
 .nombre input[aria-invalid='true'] {
 	border-color: var(--red);
 }

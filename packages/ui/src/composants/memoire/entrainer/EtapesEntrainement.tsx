@@ -1,7 +1,9 @@
 /**
  * Les trois étapes de l'entraînement, en cartes numérotées ; l'étape utile (`etapeUtile`) est mise en avant et porte le seul
  * bouton principal de la page. 1. Préparer des messages (jauge : validés sur ~100 conseillés). 2. Juger (« Juger » ou
- * « Relire (n) » ouvre l'écran de jugement ; « Accepter les sûres » s'il y a des propositions à relire, annulable ;
+ * « Relire (n) » ouvre l'écran de jugement ; « Accepter les sûres (n) » s'il y a des propositions à relire, annulable, avec
+ * son seuil de confiance au choix (« dès 90 % » par défaut, jusqu'à « tout » ; retenu dans ce navigateur) et le nombre de
+ * messages qu'il validerait ;
  * « Pré-juger avec Claude », son coût dit avant : un appel par message). 3. Apprendre (avec les messages jugés depuis le
  * dernier apprentissage). Un geste indisponible est grisé avec sa raison sous lui (pendant une tâche : le bandeau de la tâche).
  * Un refus du service s'affiche dans la carte de son geste.
@@ -10,6 +12,7 @@
 import type { VueEntrainement } from '@mnemo/contrat';
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { useActionsEntrainement } from '../../../client/hooks.ts';
+import { nombreDeSures, retenirSeuil, seuilRetenu, SEUILS_SURES } from '../../../memoire/seuil-des-sures.ts';
 import { etapeUtile, jugesDepuisApprentissage, MESSAGES_CONSEILLES, NOMBRE_A_PREPARER, PREPARER_MAX, type Etape } from '../../../memoire/entrainement.ts';
 import { useTextes } from '../../../langue/langue.tsx';
 import { Bouton } from '../../commun/Bouton.tsx';
@@ -31,6 +34,10 @@ export function EtapesEntrainement(p: { vue: VueEntrainement; idTache: string | 
 	const utile = etapeUtile(v);
 	const [nombre, setNombre] = useState(String(NOMBRE_A_PREPARER));
 	const [acceptes, setAcceptes] = useState<number | null>(null);
+	const [seuil, setSeuil] = useState(seuilRetenu);
+	const sures = nombreDeSures(b.suretes, seuil);
+	// « 90 % » ; vide pour le seuil 0 (tout)
+	const seuilEnClair = (v: number) => (v === 0 ? '' : te.pourcent(v));
 	const liste = useRef<HTMLOListElement>(null);
 	// au retour de l'écran de jugement, le focus ne se perd pas : il va au geste qui suit (une fois, au montage)
 	const focusAuRetour = useRef(p.focusAuRetour === true);
@@ -54,8 +61,13 @@ export function EtapesEntrainement(p: { vue: VueEntrainement; idTache: string | 
 	};
 	const accepterSures = () =>
 		void geste.agir('accepter', async () => {
-			setAcceptes(await actions.accepterSures());
+			setAcceptes(await actions.accepterSures(seuil));
 		});
+	const choisirSeuil = (v: number) => {
+		setSeuil(v);
+		retenirSeuil(v);
+		setAcceptes(null);
+	};
 	const annuler = () =>
 		void geste.agir('annuler', async () => {
 			await actions.annuler();
@@ -115,9 +127,27 @@ export function EtapesEntrainement(p: { vue: VueEntrainement; idTache: string | 
 						{b.aRelire > 0 ? t.juger.relire(b.aRelire) : t.juger.bouton}
 					</Bouton>
 					{b.aRelire > 0 && (
-						<Bouton className={s.cible} disabled={geste.enCours !== null} title={t.juger.accepterTitre} onClick={accepterSures}>
-							{libelle('accepter', t.juger.accepter)}
-						</Bouton>
+						<span className={s.sures}>
+							<Bouton
+								className={s.cible}
+								disabled={geste.enCours !== null}
+								indisponible={sures === 0 && { raison: `${id}-sures` }}
+								title={t.juger.accepterTitre(seuilEnClair(seuil))}
+								onClick={accepterSures}
+							>
+								{libelle('accepter', t.juger.accepter(sures, seuil === 0))}
+							</Bouton>
+							<label className={s.nombre}>
+								<span>{t.juger.seuilPrefixe}</span>
+								<select value={String(seuil)} aria-label={t.juger.seuil} onChange={(e) => choisirSeuil(Number(e.target.value))}>
+									{SEUILS_SURES.map((v) => (
+										<option key={v} value={String(v)}>
+											{t.juger.seuilOption(seuilEnClair(v))}
+										</option>
+									))}
+								</select>
+							</label>
+						</span>
 					)}
 				</div>
 				{raisonJuger !== null && (
@@ -125,9 +155,14 @@ export function EtapesEntrainement(p: { vue: VueEntrainement; idTache: string | 
 						{raisonJuger}
 					</p>
 				)}
+				{b.aRelire > 0 && sures === 0 && acceptes === null && (
+					<p id={`${id}-sures`} className={s.aide}>
+						{t.juger.aucunSur(seuilEnClair(seuil))}
+					</p>
+				)}
 				{acceptes !== null && (
 					<p className={s.fait} role="status">
-						{acceptes === 0 ? t.juger.aucunSur : t.juger.acceptes(acceptes)}
+						{acceptes === 0 ? t.juger.aucunSur(seuilEnClair(seuil)) : t.juger.acceptes(acceptes)}
 						{acceptes > 0 && (
 							<Bouton petit className={s.cible} disabled={geste.enCours !== null} onClick={annuler}>
 								{libelle('annuler', textes.commun.actions.annuler)}
