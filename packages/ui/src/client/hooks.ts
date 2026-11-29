@@ -642,6 +642,8 @@ export type ActionsEntrainement = {
 	revenir(): Promise<void>;
 	/** `seuil` : 0 à 1. */
 	accepterSures(seuil: number): Promise<number>;
+	/** Règle le seuil d'« Accepter les sûres » (0 à 1) : le réglage `entrainement.seuilSures`, comme dans Réglages. */
+	reglerSeuilSures(seuil: number): Promise<void>;
 	annuler(): Promise<number>;
 	repondre(d: DemandeReponseMessage): Promise<number | null>;
 };
@@ -670,6 +672,11 @@ export function useActionsEntrainement(): ActionsEntrainement {
 				const r = await api.envoyer<ReponseAccepterSures>(ROUTES.entrainementAccepterSures, { seuil } satisfies DemandeAccepterSures);
 				recharger();
 				return r.acceptes;
+			},
+			async reglerSeuilSures(seuil) {
+				const rendue = await api.remplacer<ReglagesVue>(ROUTES.reglages, { valeurs: { 'entrainement.seuilSures': Math.round(seuil * 100) } });
+				publierRessource(cache, 'reglages', rendue);
+				recharger();
 			},
 			async annuler() {
 				const r = await api.envoyer<ReponseAnnulation>(ROUTES.entrainementAnnuler);

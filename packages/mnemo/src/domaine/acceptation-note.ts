@@ -14,7 +14,7 @@
 import { ece as eceDe, hasardFixe, intervalleWilson, tableDeFiabilite } from './mesures-banc.ts';
 import type { TrancheFiabilite } from './mesures-banc.ts';
 import { apprendreRegression } from './regression-logistique.ts';
-import { GARDE_APRIORI } from './injection-automatique.ts';
+import { GARDE_APRIORI, gardeAuSeuil } from './injection-automatique.ts';
 
 /** Pseudo-session des cas étiquetés à la main (sans session d'origine) : elle ne compte pas parmi les sessions réelles. */
 export const SESSION_MANUELLE = 'manuel';
@@ -29,21 +29,33 @@ export type MessageNote = { session: string; rang: number; silence: boolean; can
 export type ReglageDInjection = {
 	seuil: number;
 	injectionsParMessage: number;
-	/** Garde de l'a priori : `p_sans_apriori` minimal (spec § 3.4 : 0,7). */
+	/** Garde de l'a priori : `p_sans_apriori` minimal (spec § 3.4 : 0,7, jamais au-dessus du seuil : `gardeAuSeuil`). */
 	garde: number;
+	/** Précision exigée de l'injection automatique (0 à 1 ; réglage `entrainement.precisionInjection`). */
+	precision: number;
 	seuilPiste: number;
 	pistesParMessage: number;
 };
 
-export const REGLAGE_PAR_DEFAUT: ReglageDInjection = { seuil: 0.9, injectionsParMessage: 2, garde: GARDE_APRIORI, seuilPiste: 0.1, pistesParMessage: 3 };
+export const REGLAGE_PAR_DEFAUT: ReglageDInjection = { seuil: 0.9, injectionsParMessage: 2, garde: GARDE_APRIORI, precision: 0.8, seuilPiste: 0.1, pistesParMessage: 3 };
 
 /**
- * Le réglage d'injection des réglages de la mémoire (`contexte`, seuils en %) : la note se mesure là où elle injectera. Un seuil
- * de 100 % (jamais d'injection) se mesure au seuil par défaut, faute de mieux.
+ * Le réglage d'injection des réglages de la mémoire (`contexte`, seuils en % ; `entrainement.precisionInjection`, en %) : la
+ * note se mesure là où elle injectera. Un seuil de 100 % (jamais d'injection) se mesure au seuil par défaut, faute de mieux.
  */
-export function reglageDInjectionDe(contexte: { seuilInjection: number; injectionsParMessage: number; seuilPiste: number; pistesParMessage: number }): ReglageDInjection {
+export function reglageDInjectionDe(
+	contexte: { seuilInjection: number; injectionsParMessage: number; seuilPiste: number; pistesParMessage: number },
+	entrainement: { precisionInjection: number } = { precisionInjection: REGLAGE_PAR_DEFAUT.precision * 100 },
+): ReglageDInjection {
 	const seuil = contexte.seuilInjection >= 100 ? REGLAGE_PAR_DEFAUT.seuil : contexte.seuilInjection / 100;
-	return { seuil, injectionsParMessage: contexte.injectionsParMessage, garde: GARDE_APRIORI, seuilPiste: Math.min(contexte.seuilPiste / 100, seuil), pistesParMessage: contexte.pistesParMessage };
+	return {
+		seuil,
+		injectionsParMessage: contexte.injectionsParMessage,
+		garde: gardeAuSeuil(seuil),
+		precision: entrainement.precisionInjection / 100,
+		seuilPiste: Math.min(contexte.seuilPiste / 100, seuil),
+		pistesParMessage: contexte.pistesParMessage,
+	};
 }
 
 const estReelle = (session: string) => session !== SESSION_MANUELLE;
@@ -68,6 +80,8 @@ export function servirLesMessages(messages: readonly MessageNote[], r: ReglageDI
 
 export type MesuresDInjection = {
 	seuil: number;
+	/** Précision exigée (0 à 1) : les critères de précision s'en déduisent (`criteresDePrecision`). */
+	precisionExigee: number;
 	messages: number;
 	injections: number;
 	justes: number;
@@ -121,6 +135,7 @@ export function simulerInjections(messages: readonly MessageNote[], r: ReglageDI
 	const silences = messages.filter((m) => m.silence);
 	return {
 		seuil: r.seuil,
+		precisionExigee: r.precision,
 		messages: messages.length,
 		injections,
 		justes,
@@ -247,17 +262,12 @@ export function mesurerAcceptation(messages: readonly MessageNote[], r: ReglageD
 }
 
 /**
- * Critères d'acceptation (spec § 4.3, revus le 25/11), au seuil par défaut. Les critères de précision suivent le seuil mesuré
- * (`criteresDePrecision`) : une note juste injecte au-dessus de 80 % des fiches utiles au moins 80 % du temps.
+ * Critères d'acceptation (spec § 4.3, revus le 25/11). Les critères de précision se déduisent de la précision exigée, réglée
+ * par l'utilisateur (`criteresDePrecision`, décision du 29/11/2026).
  */
 export const CRITERES = {
 	injectionsMin: 25,
 	sessionsMin: 10,
-	precisionMin: 0.9,
-	wilsonBasseMin: 0.8,
-	bootstrapMin: 0.8,
-	/** Précision pessimiste minimale de chaque découpage des sessions (`apprendre-note.ts`). */
-	pirePrecisionMin: 0.85,
 	penteMin: 0.8,
 	penteMax: 1.25,
 	silencesMin: 20,
@@ -269,20 +279,18 @@ export const CRITERES = {
 const pc = (x: number) => `${Math.round(x * 1000) / 10} %`;
 const centieme = (x: number) => Math.round(x * 100) / 100;
 
-/** Les critères de précision au seuil `seuil` : décalés d'autant que le seuil l'est du seuil par défaut (identiques à 90 %). */
-export function criteresDePrecision(seuil: number): Record<'precisionMin' | 'wilsonBasseMin' | 'bootstrapMin' | 'pirePrecisionMin', number> {
-	const ecart = seuil - REGLAGE_PAR_DEFAUT.seuil;
-	return {
-		precisionMin: centieme(CRITERES.precisionMin + ecart),
-		wilsonBasseMin: centieme(CRITERES.wilsonBasseMin + ecart),
-		bootstrapMin: centieme(CRITERES.bootstrapMin + ecart),
-		pirePrecisionMin: centieme(CRITERES.pirePrecisionMin + ecart),
-	};
+/**
+ * Les critères de précision pour la précision exigée `precision` (0 à 1) : précision pessimiste ≥ `precision`, borne basse de
+ * Wilson et 2,5e centile du bootstrap ≥ `precision` − 10 points, pire découpage des sessions ≥ `precision` − 5 points
+ * (à 80 % : 80, 70, 70 et 75 %).
+ */
+export function criteresDePrecision(precision: number): Record<'precisionMin' | 'wilsonBasseMin' | 'bootstrapMin' | 'pirePrecisionMin', number> {
+	return { precisionMin: centieme(precision), wilsonBasseMin: centieme(precision - 0.1), bootstrapMin: centieme(precision - 0.1), pirePrecisionMin: centieme(precision - 0.05) };
 }
 
 /** Le modèle est-il accepté ? `refus` : chaque critère manqué, en clair (aucun texte de fiche). */
 export function accepter(m: MesuresDAcceptation): { accepte: boolean; refus: string[] } {
-	const c = { ...CRITERES, ...criteresDePrecision(m.seuil) };
+	const c = { ...CRITERES, ...criteresDePrecision(m.precisionExigee) };
 	const refus: string[] = [];
 	if (m.injections < c.injectionsMin) refus.push(`${m.injections} injections simulées (au moins ${c.injectionsMin})`);
 	if (m.sessions < c.sessionsMin) refus.push(`${m.sessions} sessions réelles servies (au moins ${c.sessionsMin})`);

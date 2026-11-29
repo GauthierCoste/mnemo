@@ -21,7 +21,9 @@ describe('injectables', () => {
 	});
 	it('seuil 100 : aucune ; seuil 50 : plus', () => {
 		expect(injectables(tout, (c) => notes.get(c), 100, () => false)).toEqual([]);
-		expect(injectables(tout, (c) => notes.get(c), 50, () => false)).toEqual(['b', 'g', 'a', 'c']);
+		// au seuil de 50 %, la garde descend à 50 % : « e » (sans a priori à 69 %) passe
+		expect(injectables(tout, (c) => notes.get(c), 50, () => false)).toEqual(['b', 'e', 'g', 'a', 'c']);
+		expect(injectables(tout, (c) => notes.get(c), 80, () => false)).toEqual(['b', 'g', 'a', 'c']);
 	});
 	it('à p égal, l’ordre donné', () => {
 		expect(injectables(['x', 'y'], () => n(0.95), 90, () => false)).toEqual(['x', 'y']);

@@ -375,6 +375,7 @@ function medianeDes<T extends object>(objets: readonly T[]): T | null {
 function resumer(m: MesuresDAcceptation, pirePrecision: number | null): MesuresDuModele {
 	return {
 		seuil: m.seuil,
+		precisionExigee: m.precisionExigee,
 		injections: m.injections,
 		nonJugees: m.nonJugees,
 		horsPileFausses: m.horsPileFausses,
@@ -463,7 +464,7 @@ function apprendreNiveau(
 	const compte = new Map<string, number>();
 	for (const t of tirages) for (const c of t.configurations) compte.set(c, (compte.get(c) ?? 0) + 1);
 	const refus = accepter(medianes).refus;
-	const { pirePrecisionMin } = criteresDePrecision(o.reglage.seuil);
+	const { pirePrecisionMin } = criteresDePrecision(o.reglage.precision);
 	if (pirePrecision < pirePrecisionMin) {
 		refus.push(`un découpage des sessions donne une précision de ${Math.round(pirePrecision * 1000) / 10} % (au moins ${Math.round(pirePrecisionMin * 100)} % à chaque découpage)`);
 	}

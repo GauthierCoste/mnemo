@@ -140,6 +140,8 @@ export type MesuresDuModele = Pick<
 	| 'rappel10'
 > & {
 	pirePrecision: number | null;
+	/** Précision exigée à l'apprentissage (0 à 1) ; absente d'un modèle appris avant le 29/11/2026. */
+	precisionExigee?: number;
 	/** Sessions réelles d'où viennent les messages silence ; absent : modèle appris avant la 1.11.5. */
 	sessionsSilence?: number;
 };

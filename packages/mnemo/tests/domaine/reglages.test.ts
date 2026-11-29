@@ -15,7 +15,7 @@ describe('réglages : valeurs par défaut', () => {
 				poidsInjection: 0.25,
 				demiVieInjection: 3,
 			},
-			entrainement: { automatique: true },
+			entrainement: { automatique: true, precisionInjection: 80, seuilSures: 90 },
 			// les réglages de la mémoire sont les règles de SCHEMA.md, jamais dans ce fichier : groupe vide
 			memoire: {},
 			recherche: { resultats: 10, chronologie: 30, graphe: 5, reranker: 40, poidsPosition: 0.1, poidsConfiance: 0.05, poidsMemoire: 0.05, poidsFraicheur: 0.05 },

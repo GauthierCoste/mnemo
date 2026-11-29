@@ -526,7 +526,8 @@ export type MessageClient =
  * - `entrainementAnnuler` POST → `ReponseAnnulation` : annule la dernière réponse (ou « Accepter les sûres ») de ce service
  *   (409 : rien à annuler) ;
  * - `entrainementAccepterSures` POST `DemandeAccepterSures` → `ReponseAccepterSures` : valide les messages à relire dont toutes
- *   les propositions du juge ont une confiance au moins égale au seuil (0,9 par défaut ; 0 : toutes les propositions complètes) ;
+ *   les propositions du juge ont une confiance au moins égale au seuil (par défaut le réglage `entrainement.seuilSures` ; 0 :
+ *   toutes les propositions complètes) ;
  * - `lotRejeter` POST (corps vide ou `{}`) → `ReponseRejetLot` : le lot disparaît, rien n'est écrit (404 : inconnu ou déjà décidé) ;
  * - `deplacer` POST `{ id, dossier, nom? }` → `ResultatEcriture` (`fiche` : le nouveau chemin ; la fiche d'un dossier emporte tout son dossier) ;
  * - `fil` GET `?jour=AAAA-MM-JJ` → `FilVue` ;
@@ -1066,12 +1067,12 @@ export type NoteDuNiveauVue = { niveau: NiveauNoteVue; etat: EtatNoteVue; origin
  * Le banc des messages à juger : `messages` préparés (sautés exclus), `valides` (jugés : validés, silence ou toutes leurs fiches
  * jugées), `aJuger`, `aRelire` (propositions du juge en attente de relecture), `suretes` : pour chaque message à relire dont
  * toutes les fiches ont une proposition, la plus basse confiance du juge (0 à 1 ; ce que « Accepter les sûres » compare au
- * seuil), `aPrejuger` (messages sans proposition : autant
+ * seuil), `seuilSures` : le seuil réglé d'« Accepter les sûres » (0 à 1, `entrainement.seuilSures`), `aPrejuger` (messages sans proposition : autant
  * d'appels au juge), `silences`, `sautes`, `paires` validées (fiches jugées utiles ou pas utiles), `nouveauxDepuisApprentissage` :
  * messages jugés depuis le dernier apprentissage (tous les jugés s'il n'y en a pas eu ; un message jugé au terminal, sans date de
  * validation, compte s'il a été préparé après).
  */
-export type BancEntrainementVue = { messages: number; valides: number; aJuger: number; aRelire: number; suretes: number[]; aPrejuger: number; silences: number; sautes: number; paires: number; nouveauxDepuisApprentissage: number };
+export type BancEntrainementVue = { messages: number; valides: number; aJuger: number; aRelire: number; suretes: number[]; seuilSures: number; aPrejuger: number; silences: number; sautes: number; paires: number; nouveauxDepuisApprentissage: number };
 /** La tâche longue en cours (une seule à la fois) : `fait` sur `total` (0 : pas encore connu), `depuis` (ISO). */
 export type TacheEntrainementVue = { genre: 'preparer' | 'prejuger' | 'apprendre'; fait: number; total: number; depuis: string };
 /** Une ligne de l'historique des apprentissages (les 10 derniers) : `remplace` : le nouveau modèle a remplacé l'ancien. */
@@ -1160,7 +1161,7 @@ export type ReponseReponseMessage = { suivant: number | null };
 export type ReponseAnnulation = { indice: number };
 /** Réponse de `entrainementAccepterSures` : nombre de messages validés avec les propositions sûres du juge. */
 export type ReponseAccepterSures = { acceptes: number };
-/** Corps de `entrainementAccepterSures` : `seuil` de confiance, de 0 à 1 (0,9 par défaut). */
+/** Corps de `entrainementAccepterSures` : `seuil` de confiance, de 0 à 1 (par défaut : le réglage `entrainement.seuilSures`). */
 export type DemandeAccepterSures = { seuil?: number };
 
 /**

@@ -6,6 +6,7 @@ import { critereEnClair, criteresEnClair, verdictEnClair } from '../../src/domai
 
 const MAUVAISES: MesuresDAcceptation = {
 	seuil: 0.9,
+	precisionExigee: 0.9,
 	messages: 40,
 	injections: 2,
 	justes: 1,
@@ -56,8 +57,8 @@ describe('verdict de la note en mots simples (D9)', () => {
 		expect(critereEnClair('pas assez de messages silence : 1 de 1 sessions réelles (au moins 5 de 3)')).toBe("trop peu de messages « Rien d'utile ici » : 1 venu de 1 session, il en faut 5 venus de 3");
 	});
 
-	it('au seuil réglé (80 %) : critères de précision décalés d’autant, textes au seuil mesuré', () => {
-		const refus = accepter({ ...MAUVAISES, seuil: 0.8, precisionPessimiste: 0.75 }).refus;
+	it('au seuil réglé (80 %), précision exigée 80 % : critères de précision à 80 %, textes au seuil mesuré', () => {
+		const refus = accepter({ ...MAUVAISES, seuil: 0.8, precisionExigee: 0.8, precisionPessimiste: 0.75 }).refus;
 		expect(refus).toContain('précision 75 % (au moins 80 %)');
 		expect(refus).toContain('borne basse de Wilson 20 % (au moins 70 %)');
 		expect(critereEnClair(refus[0]!, 0.8)).toBe('trop peu de fiches que Mnemo injecterait (note au-dessus de 80 %) : 2, il en faut 25');

@@ -76,6 +76,7 @@ function faux(cas: CasContexte[], o: Partial<PortsEntrainement> & { modeles?: Mo
 		extraire: async (messages) => bilan(messages.map((m) => unCas(m.message, ['x.md'], { message: m.message, session: m.session }))),
 		syntheses: async (chemins) => new Map(chemins.map((c) => [c, `synthèse de ${c} `.repeat(40)])),
 		juge: () => ({ raison: 'Claude Code introuvable' }),
+		seuilSures: () => 0.9,
 		note: {
 			modeles: async () => modeles,
 			installes: () => ({ sens: 'sens.gguf@1', reranker: 'reranker.gguf@2' }),
@@ -142,7 +143,7 @@ describe("entraînement de la note : l'état", () => {
 		const { e } = faux(cas, { modeles, avant: true });
 		const etat = await e.etat();
 		// validé le 25/11, après le modèle appris le 20/11 : nouveau
-		expect(etat.banc).toEqual({ messages: 3, valides: 1, aJuger: 2, aRelire: 1, suretes: [0.5], aPrejuger: 1, silences: 0, sautes: 1, paires: 2, nouveauxDepuisApprentissage: 1 });
+		expect(etat.banc).toEqual({ messages: 3, valides: 1, aJuger: 2, aRelire: 1, suretes: [0.5], seuilSures: 0.9, aPrejuger: 1, silences: 0, sautes: 1, paires: 2, nouveauxDepuisApprentissage: 1 });
 		expect(etat.note.avant).toBe(true);
 		expect(etat.note.niveaux).toEqual([
 			{
@@ -441,6 +442,13 @@ describe("entraînement de la note : la file d'écriture", () => {
 		expect(await e.accepterSures(0.5)).toEqual({ acceptes: 1 });
 		expect(await e.accepterSures(0)).toEqual({ acceptes: 1 });
 		expect((await e.etat()).banc.suretes).toEqual([]);
+	});
+
+	it('« Accepter les sûres » sans seuil : le seuil réglé (`entrainement.seuilSures`), donné aussi par l’état', async () => {
+		const p = (confiance: number): Prejugement => ({ jugement: 'pertinente', confiance, raison: '' });
+		const { e } = faux([unCas('m1', ['a.md'], { prejugements: { 'a.md': p(0.6) } }), unCas('m2', ['b.md'], { prejugements: { 'b.md': p(0.4) } })], { seuilSures: () => 0.5 });
+		expect((await e.etat()).banc.seuilSures).toBe(0.5);
+		expect(await e.accepterSures()).toEqual({ acceptes: 1 });
 	});
 
 	it('le message à juger : ceux à relire d’abord, candidates dans l’ordre de présentation, synthèse coupée, propositions et jugements, précédent seulement s’il est joint', async () => {

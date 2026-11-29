@@ -11,6 +11,9 @@ import type { NoteDeLaCandidate } from './note-de-confiance.ts';
  */
 export const GARDE_APRIORI = 0.7;
 
+/** La garde au seuil d'injection `seuil` (0 à 1) : jamais au-dessus, sans quoi un seuil réglé sous 70 % serait sans effet. */
+export const gardeAuSeuil = (seuil: number): number => Math.min(GARDE_APRIORI, seuil);
+
 /** Au seuil de 100 %, jamais d'injection automatique (réglage `contexte.seuilInjection`). */
 export const SEUIL_JAMAIS = 100;
 
@@ -18,7 +21,7 @@ export const SEUIL_JAMAIS = 100;
  * Les candidates injectables, `p` décroissant (à égalité, l'ordre donné) : notées par un modèle accepté (ni refusé, a priori
  * lu s'il le pèse : `accepte`) et pas coupé par le suivi (`coupee` ; un niveau coupé passe la main à son relais,
  * `noteDInjection`), toutes ses variables calculées (une note non nulle), `p ≥ seuil`
- * (`seuilInjection`, en % ; 100 : aucune), `p_sans_apriori ≥ GARDE_APRIORI`, et pas déjà vues par la session (`vue` :
+ * (`seuilInjection`, en % ; 100 : aucune), `p_sans_apriori ≥ gardeAuSeuil(seuil)`, et pas déjà vues par la session (`vue` :
  * injectée, lue ou écrite à cette empreinte).
  */
 export function injectables(
@@ -33,7 +36,7 @@ export function injectables(
 	return candidates
 		.flatMap((chemin) => {
 			const n = noteDInjection(note(chemin));
-			return n !== null && n.accepte && n.p >= seuil && n.pSansApriori >= GARDE_APRIORI && !vue(chemin) ? [{ chemin, p: n.p }] : [];
+			return n !== null && n.accepte && n.p >= seuil && n.pSansApriori >= gardeAuSeuil(seuil) && !vue(chemin) ? [{ chemin, p: n.p }] : [];
 		})
 		.sort((a, b) => b.p - a.p || rang.get(a.chemin)! - rang.get(b.chemin)!)
 		.map((c) => c.chemin);

@@ -612,7 +612,9 @@ for the others. The coefficients are in `.mnemo/coefficients-note.json`, written
 changes; without this file, Mnemo uses the starting score shipped with it. A model is **accepted** only if it passes
 strict criteria on your judgements (enough injections in enough real sessions, a high precision even at its pessimistic
 bound, a calibrated score, few injections on messages that need none), and only for the model files it was learned
-with. Four cases:
+with. The precision required is a setting, `entrainement.precisionInjection` (80 % by default): the pessimistic
+precision must reach it, its Wilson bound and the 2.5th percentile of the bootstrap 10 points less, every split of the
+sessions 5 points less. Four cases:
 
 - **Accepted**: the score is a calibrated percentage. It orders the ranking, chooses the leads and may inject a note.
 - **Learned but refused** (criteria not met, or other model files installed since): its score still orders the ranking
@@ -638,7 +640,8 @@ unlocks the notes stored under it, and only those that are named too are propose
 **Automatic injection.** With an accepted model, Mnemo injects a note whole at the message itself when:
 
 - its score reaches `contexte.seuilInjection` (90 % by default; 100 %: never);
-- its score without the history of your gestures is still 70 % or more: the history alone never injects a note;
+- its score without the history of your gestures is still 70 % or more (or the threshold, if it is set lower): the
+  history alone never injects a note;
 - the session has not already received or read it as it is now;
 - it is 8000 characters or shorter, and there is still time to read it within the hook (otherwise it stays a lead).
 
@@ -829,8 +832,8 @@ or validate it. A proposition never replaces a judgement you gave, and counts on
 note, each with a confidence at least the chosen threshold; a judgement you gave by hand is kept. The others wait for your
 review. The threshold is chosen next to the button, « from 90 % » by default, from 100 % down to 50 %, or « all »: every
 message where each note has a proposal, whatever Claude's confidence. The button counts the messages it will validate at
-that threshold (greyed, with the reason, when there are none); the threshold is remembered on this computer. « Cancel »
-undoes it.
+that threshold (greyed, with the reason, when there are none). The threshold is the setting `entrainement.seuilSures`:
+choosing it here changes it in Settings too. « Cancel » undoes it.
 
 **3. Train**. « Train the score » learns one model per level on your validated judgements, outside the
 thread of the service (the sessions are not slowed down), and checks the acceptance criteria (see

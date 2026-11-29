@@ -77,6 +77,8 @@ export const reglages = {
 		'contexte.pistesParMessage': 'Pistes proposées',
 		'entrainement.automatique': 'Réapprentissage automatique',
 		'entrainement.automatique.aide': 'en fond, après 10 messages jugés ou une fois par jour',
+		'entrainement.precisionInjection': 'Précision exigée',
+		'entrainement.seuilSures': 'Accepter les sûres dès',
 		'projets.marqueurs': 'Marqueurs de projet',
 		'contexte.similariteRecherche': 'Similarité min.',
 		'contexte.poidsInjection': 'Poids d’une injection à la main',
@@ -154,6 +156,14 @@ export const reglages = {
 		'entrainement.automatique': {
 			libelle: 'Réapprentissage automatique de la note',
 			explication: 'Réapprendre la note en fond : une heure après 10 messages jugés, ou une fois par jour à partir des gestes (➤, ✗, fiches lues) ; un modèle accepté n’est jamais remplacé par un refusé.',
+		},
+		'entrainement.precisionInjection': {
+			libelle: 'Précision exigée de l’injection automatique',
+			explication: 'Part des fiches injectées seules qui doivent être utiles pour que Mnemo injecte sans geste, mesurée à l’apprentissage ; plus bas, Mnemo injecte plus tôt mais se trompe plus souvent.',
+		},
+		'entrainement.seuilSures': {
+			libelle: 'Seuil d’« Accepter les sûres »',
+			explication: 'Confiance minimale de Claude, pour chaque fiche d’un message, pour valider le message sans relecture ; 0 % : toutes les propositions complètes.',
 		},
 		'archiviste.typesAConfirmer': {
 			libelle: 'Types de fiche à confirmer',
@@ -262,6 +272,14 @@ export const reglages = {
 		pistesParMessage: {
 			aucune: 'Aucune piste.',
 			cartes: (n: number): string => `${n} ${pluriel('fr', n, { un: 'carte', autre: 'cartes' })} à injecter d’un geste.`,
+		},
+		precisionInjection: {
+			exigeante: (n: number): string => `Au moins ${n} fiches injectées seules sur 100 doivent être utiles.`,
+			large: (n: number): string => `${n} sur 100 : Mnemo injectera plus tôt, et se trompera plus souvent.`,
+		},
+		seuilSures: {
+			tout: 'Toutes les propositions complètes de Claude sont validées sans relecture.',
+			des: (n: number): string => `Validé sans relecture quand Claude est sûr à ${n} % ou plus pour chaque fiche.`,
 		},
 		inactiviteMinutes: {
 			econes: 'Économes : ils redémarrent souvent, et la recherche attend alors leur réveil.',

@@ -1284,7 +1284,8 @@ function creerApiDemo(monde: Monde, connexion: FausseConnexion, o: OptionsDemo):
 	};
 	const claudeDesktopDemo = creerClaudeDesktopDemo();
 	const moteursDemo = creerMoteursDemo();
-	const entrainementDemo = creerEntrainementDemo(connexion.diffuser, o.entrainement, o.langue === 'en');
+	// le seuil d'« Accepter les sûres » est un réglage : la page Entraîner le lit dans les réglages de la démonstration
+	const entrainementDemo = creerEntrainementDemo(connexion.diffuser, o.entrainement, o.langue === 'en', () => ((reglages.find((c) => c.cle === 'entrainement.seuilSures')?.valeur as number | undefined) ?? 90) / 100);
 	/** Route de profil (`:id`) du chemin, décodée ; undefined sinon. */
 	const profilDe = (route: string, chemin: string) => {
 		const id = idDans(route, chemin);

@@ -282,7 +282,9 @@ falls back to its default with a warning, never a crash.
 | Leads for the notes named in a message, 0 to 15, per message (`contexte.cartesNommees`) | 5 | immediately |
 | Weight of a note you inject by hand on the notes linked to it, 0 to 1 (`contexte.poidsInjection`) | 0.25 | immediately |
 | Half-life of that weight, in messages that are not mute, 1 to 20 (`contexte.demiVieInjection`) | 3 | immediately |
-| Relearn the confidence score in the background from your gestures (➤, ✗, notes read), at most once a day; an accepted model is never replaced by a refused one (`entrainement.automatique`, see [usage.md](usage.md#training-the-confidence-score)) | on | immediately |
+| Relearn the confidence score in the background: an hour after 10 messages judged on the Train page, or once a day from your gestures (➤, ✗, notes read); an accepted model is never replaced by a refused one (`entrainement.automatique`, see [usage.md](usage.md#training-the-confidence-score)) | on | immediately |
+| Required precision of automatic injection: share of the notes injected on their own that must be useful, measured when learning, 50 to 99 %; the other precision criteria follow it (`entrainement.precisionInjection`) | 80 % | immediately |
+| Threshold of « Accept confident ones »: Claude's minimum confidence for every note of a message, 0 to 100 %; 0: every complete proposal (`entrainement.seuilSures`) | 90 % | immediately |
 | Default number of results of `chercher`, 1 to 50 (`recherche.resultats`) | 10 | immediately |
 | Default number of results of `chronologie`, 1 to 200 (`recherche.chronologie`) | 30 | immediately |
 | First search results whose links are followed (one hop), 0 to 20 (`recherche.graphe`) | 5 | immediately |

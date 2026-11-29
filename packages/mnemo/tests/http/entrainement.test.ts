@@ -275,7 +275,7 @@ describe('réapprentissage en fond dans le service', () => {
 				avant: async (_etat, racine, dep) => {
 					await writeFile(fichierBanc(racine), JSON.stringify(banc));
 					const reglages = dep.reglages();
-					dep.reglages = () => ({ ...reglages, entrainement: { automatique: reglage } });
+					dep.reglages = () => ({ ...reglages, entrainement: { ...reglages.entrainement, automatique: reglage } });
 				},
 				entrainement: {
 					apprenti: {

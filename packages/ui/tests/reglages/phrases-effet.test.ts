@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { remarqueSeuilInjection } from '../../src/reglages/phrases-effet.ts';
+import { phraseEffet, remarqueSeuilInjection } from '../../src/reglages/phrases-effet.ts';
 
 describe('remarque sous le seuil d’injection', () => {
 	it('note refusée ou de départ : sans effet, quel que soit le seuil', () => {
@@ -14,5 +14,18 @@ describe('remarque sous le seuil d’injection', () => {
 	it('jamais d’injection (100 %) ou état inconnu : rien', () => {
 		expect(remarqueSeuilInjection(100, [{ etat: 'refuse', seuil: 0.9 }])).toBeNull();
 		expect(remarqueSeuilInjection(80, undefined)).toBeNull();
+	});
+});
+
+describe('phrases d’effet de la note de confiance', () => {
+	const rien = () => undefined;
+	it('précision exigée : exigeante dès 75 %, sinon le risque dit', () => {
+		expect(phraseEffet('entrainement.precisionInjection', 80, rien)).toBe('Au moins 80 fiches injectées seules sur 100 doivent être utiles.');
+		expect(phraseEffet('entrainement.precisionInjection', 60, rien)).toBe('60 sur 100 : Mnemo injectera plus tôt, et se trompera plus souvent.');
+	});
+
+	it('seuil d’« Accepter les sûres » : 0 % valide toutes les propositions complètes', () => {
+		expect(phraseEffet('entrainement.seuilSures', 0, rien)).toBe('Toutes les propositions complètes de Claude sont validées sans relecture.');
+		expect(phraseEffet('entrainement.seuilSures', 90, rien)).toBe('Validé sans relecture quand Claude est sûr à 90 % ou plus pour chaque fiche.');
 	});
 });

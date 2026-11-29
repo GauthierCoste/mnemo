@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accepter, bootstrapPrecision, CRITERES, criteresDePrecision, reglageDInjectionDe, grilleDesSeuils, penteDeCalibration, SESSION_MANUELLE, simulerInjections } from '../../src/domaine/acceptation-note.ts';
+import { accepter, bootstrapPrecision, criteresDePrecision, reglageDInjectionDe, grilleDesSeuils, penteDeCalibration, SESSION_MANUELLE, simulerInjections } from '../../src/domaine/acceptation-note.ts';
 import type { CandidateNotee, MesuresDAcceptation, MessageNote } from '../../src/domaine/acceptation-note.ts';
 
 let numero = 0;
@@ -103,6 +103,7 @@ describe('penteDeCalibration', () => {
 describe('accepter', () => {
 	const bonnes: MesuresDAcceptation = {
 		seuil: 0.9,
+		precisionExigee: 0.9,
 		messages: 140,
 		injections: 40,
 		justes: 39,
@@ -128,6 +129,12 @@ describe('accepter', () => {
 
 	it('accepte quand tous les critères tiennent ; l’ECE n’en est plus un', () => {
 		expect(accepter(bonnes)).toEqual({ accepte: true, refus: [] });
+	});
+
+	it('suit la précision exigée des mesures', () => {
+		const juste = { ...bonnes, precisionPessimiste: 0.82, wilsonBassePessimiste: 0.75, bootstrapP025: 0.75 };
+		expect(accepter({ ...juste, precisionExigee: 0.8 }).accepte).toBe(true);
+		expect(accepter({ ...juste, precisionExigee: 0.9 }).refus.some((r) => r.startsWith('précision 82 %'))).toBe(true);
 	});
 
 	it('refuse sous 25 injections ou 10 sessions réelles', () => {
@@ -158,8 +165,14 @@ describe('le seuil où la note se mesure', () => {
 		expect(reglageDInjectionDe({ seuilInjection: 100, injectionsParMessage: 2, seuilPiste: 95, pistesParMessage: 3 })).toMatchObject({ seuil: 0.9, seuilPiste: 0.9 });
 	});
 
-	it('critères de précision : ceux de la spec à 90 %, décalés d’autant ailleurs', () => {
-		expect(criteresDePrecision(0.9)).toEqual({ precisionMin: CRITERES.precisionMin, wilsonBasseMin: CRITERES.wilsonBasseMin, bootstrapMin: CRITERES.bootstrapMin, pirePrecisionMin: CRITERES.pirePrecisionMin });
+	it('critères de précision : déduits de la précision exigée (Wilson et bootstrap 10 points dessous, pire découpage 5)', () => {
+		expect(criteresDePrecision(0.9)).toEqual({ precisionMin: 0.9, wilsonBasseMin: 0.8, bootstrapMin: 0.8, pirePrecisionMin: 0.85 });
 		expect(criteresDePrecision(0.8)).toEqual({ precisionMin: 0.8, wilsonBasseMin: 0.7, bootstrapMin: 0.7, pirePrecisionMin: 0.75 });
+	});
+
+	it('précision exigée : réglage de l’entraînement (en %), 80 % par défaut ; garde de l’a priori jamais au-dessus du seuil', () => {
+		const contexte = { seuilInjection: 60, injectionsParMessage: 2, seuilPiste: 10, pistesParMessage: 3 };
+		expect(reglageDInjectionDe(contexte, { precisionInjection: 65 })).toMatchObject({ precision: 0.65, garde: 0.6 });
+		expect(reglageDInjectionDe({ ...contexte, seuilInjection: 90 })).toMatchObject({ precision: 0.8, garde: 0.7 });
 	});
 });

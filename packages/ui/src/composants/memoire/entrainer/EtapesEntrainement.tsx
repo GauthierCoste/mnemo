@@ -2,7 +2,8 @@
  * Les trois étapes de l'entraînement, en cartes numérotées ; l'étape utile (`etapeUtile`) est mise en avant et porte le seul
  * bouton principal de la page. 1. Préparer des messages (jauge : validés sur ~100 conseillés). 2. Juger (« Juger » ou
  * « Relire (n) » ouvre l'écran de jugement ; « Accepter les sûres (n) » s'il y a des propositions à relire, annulable, avec
- * son seuil de confiance au choix (« dès 90 % » par défaut, jusqu'à « tout » ; retenu dans ce navigateur) et le nombre de
+ * son seuil de confiance au choix (le réglage `entrainement.seuilSures`, 90 % par défaut, jusqu'à « tout » ; le changer ici
+ * le change dans Réglages) et le nombre de
  * messages qu'il validerait ;
  * « Pré-juger avec Claude », son coût dit avant : un appel par message). 3. Apprendre (avec les messages jugés depuis le
  * dernier apprentissage). Un geste indisponible est grisé avec sa raison sous lui (pendant une tâche : le bandeau de la tâche).
@@ -12,7 +13,7 @@
 import type { VueEntrainement } from '@mnemo/contrat';
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { useActionsEntrainement } from '../../../client/hooks.ts';
-import { nombreDeSures, retenirSeuil, seuilRetenu, SEUILS_SURES } from '../../../memoire/seuil-des-sures.ts';
+import { nombreDeSures, seuilsProposes } from '../../../memoire/seuil-des-sures.ts';
 import { etapeUtile, jugesDepuisApprentissage, MESSAGES_CONSEILLES, NOMBRE_A_PREPARER, PREPARER_MAX, type Etape } from '../../../memoire/entrainement.ts';
 import { useTextes } from '../../../langue/langue.tsx';
 import { Bouton } from '../../commun/Bouton.tsx';
@@ -34,7 +35,9 @@ export function EtapesEntrainement(p: { vue: VueEntrainement; idTache: string | 
 	const utile = etapeUtile(v);
 	const [nombre, setNombre] = useState(String(NOMBRE_A_PREPARER));
 	const [acceptes, setAcceptes] = useState<number | null>(null);
-	const [seuil, setSeuil] = useState(seuilRetenu);
+	// le seuil réglé ; choisi ici, il est montré tout de suite, puis écrit dans les réglages (une vue plus récente le remplace)
+	const [seuil, setSeuil] = useState(b.seuilSures);
+	useEffect(() => setSeuil(b.seuilSures), [b.seuilSures]);
 	const sures = nombreDeSures(b.suretes, seuil);
 	// « 90 % » ; vide pour le seuil 0 (tout)
 	const seuilEnClair = (v: number) => (v === 0 ? '' : te.pourcent(v));
@@ -65,8 +68,8 @@ export function EtapesEntrainement(p: { vue: VueEntrainement; idTache: string | 
 		});
 	const choisirSeuil = (v: number) => {
 		setSeuil(v);
-		retenirSeuil(v);
 		setAcceptes(null);
+		void geste.agir('seuil', () => actions.reglerSeuilSures(v));
 	};
 	const annuler = () =>
 		void geste.agir('annuler', async () => {
@@ -140,7 +143,7 @@ export function EtapesEntrainement(p: { vue: VueEntrainement; idTache: string | 
 							<label className={s.nombre}>
 								<span>{t.juger.seuilPrefixe}</span>
 								<select value={String(seuil)} aria-label={t.juger.seuil} onChange={(e) => choisirSeuil(Number(e.target.value))}>
-									{SEUILS_SURES.map((v) => (
+									{seuilsProposes(seuil).map((v) => (
 										<option key={v} value={String(v)}>
 											{t.juger.seuilOption(seuilEnClair(v))}
 										</option>
@@ -171,6 +174,7 @@ export function EtapesEntrainement(p: { vue: VueEntrainement; idTache: string | 
 					</p>
 				)}
 				<Refus geste={geste} ou="accepter" />
+				<Refus geste={geste} ou="seuil" />
 				<Refus geste={geste} ou="annuler" />
 				<div className={s.claude}>
 					<Bouton

@@ -27,7 +27,13 @@ export type Reglages = {
 		demiVieInjection: number;
 	};
 	/** Réapprentissage de la note de confiance en fond, sur les gestes (spec « entraîner la note », D8). */
-	entrainement: { automatique: boolean };
+	entrainement: {
+		automatique: boolean;
+		/** Précision exigée de l'injection automatique (%, 50 à 99) : critères de précision de l'acceptation. */
+		precisionInjection: number;
+		/** Seuil par défaut d'« Accepter les sûres » (%, 0 à 100 ; 0 : toutes les propositions complètes). */
+		seuilSures: number;
+	};
 	/** Groupe « Mémoire » : ses réglages sont les règles de SCHEMA.md (`reglages-memoire.ts`), jamais dans ce fichier. */
 	memoire: Record<string, never>;
 	recherche: {
@@ -172,6 +178,30 @@ export const CHAMPS_REGLAGES: readonly ChampReglage[] = [
 		explication: 'Réapprendre la note en fond : une heure après 10 messages jugés, ou une fois par jour à partir des gestes (➤, ✗, fiches lues) ; un modèle accepté n’est jamais remplacé par un refusé.',
 		genre: 'booleen',
 		defaut: true,
+		effet: 'immediat',
+	},
+	{
+		cle: 'entrainement.precisionInjection',
+		groupe: 'entrainement',
+		libelle: 'Précision exigée de l’injection automatique',
+		explication: 'Part des fiches injectées seules qui doivent être utiles pour que Mnemo injecte sans geste, mesurée à l’apprentissage ; plus bas, Mnemo injecte plus tôt mais se trompe plus souvent.',
+		genre: 'entier',
+		defaut: 80,
+		min: 50,
+		max: 99,
+		unite: '%',
+		effet: 'immediat',
+	},
+	{
+		cle: 'entrainement.seuilSures',
+		groupe: 'entrainement',
+		libelle: 'Seuil d’« Accepter les sûres »',
+		explication: 'Confiance minimale de Claude, pour chaque fiche d’un message, pour valider le message sans relecture ; 0 % : toutes les propositions complètes.',
+		genre: 'entier',
+		defaut: 90,
+		min: 0,
+		max: 100,
+		unite: '%',
 		effet: 'immediat',
 	},
 	{

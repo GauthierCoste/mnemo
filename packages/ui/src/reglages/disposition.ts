@@ -34,7 +34,8 @@ export type CarteDisposee = { cle: string; titre: string; sous: string; groupes:
 
 /**
  * Les cartes de Mémoire (Rappel, Recherche, Confiance) et de Système, dans la langue de `t`.
- * Rappel : la note de confiance décide des injections et des pistes ; son réapprentissage en fond (`entrainement.automatique`).
+ * Rappel : la note de confiance décide des injections et des pistes ; la précision exigée de l'injection automatique, le seuil
+ * d'« Accepter les sûres » et le réapprentissage en fond (groupe `entrainement`).
  * Les marqueurs de projet ne servent qu'au lancement d'une session : ◆ sur les dossiers-projets de l'arbre où l'on choisit
  * son dossier. Recherche : les réglages qui ne jouent que sur la recherche (`application/chercher.ts`), l'outil chercher et
  * la recherche de l'interface.
@@ -59,7 +60,11 @@ export function cartesReglages(t: Textes): { memoire: readonly CarteDisposee[]; 
 			},
 			{
 				titre: k.rappel.note,
-				champs: [{ cle: 'entrainement.automatique', libelle: d['entrainement.automatique'], aide: d['entrainement.automatique.aide'], forme: 'interrupteur' }],
+				champs: [
+					{ cle: 'entrainement.precisionInjection', libelle: d['entrainement.precisionInjection'], forme: 'curseur' },
+					{ cle: 'entrainement.seuilSures', libelle: d['entrainement.seuilSures'], forme: 'curseur' },
+					{ cle: 'entrainement.automatique', libelle: d['entrainement.automatique'], aide: d['entrainement.automatique.aide'], forme: 'interrupteur' },
+				],
 			},
 			{ titre: k.rappel.projet, champs: [{ cle: 'projets.marqueurs', libelle: d['projets.marqueurs'], forme: 'puces' }] },
 			{

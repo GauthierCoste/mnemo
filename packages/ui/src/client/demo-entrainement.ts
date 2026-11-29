@@ -215,7 +215,8 @@ function apprentissageAccepte(date: string, anglais: boolean): { note: NoteDuNiv
 	};
 }
 
-export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, depart?: DepartEntrainementDemo, anglais = false) {
+/** `seuilSures` : le réglage `entrainement.seuilSures` de la démonstration (0 à 1), lu à chaque vue. */
+export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, depart?: DepartEntrainementDemo, anglais = false, seuilSures: () => number = () => SEUIL_SUR) {
 	const vide = depart === 'vide';
 	const avantHier = new Date(Date.now() - 2 * JOUR).toISOString();
 	let banc: Cas[] = vide ? [] : bancDeDepart(new Date(Date.now() - 3 * JOUR).toISOString());
@@ -325,6 +326,7 @@ export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, dep
 					const v = aRelire(c) ? surete(c) : null;
 					return v === null ? [] : [v];
 				}),
+				seuilSures: seuilSures(),
 				aPrejuger: banc.filter((c) => aJuger(c) && c.propositions === null).length,
 				silences: banc.filter((c) => c.silence).length,
 				sautes: banc.filter((c) => c.saute).length,
@@ -496,7 +498,7 @@ export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, dep
 	}
 
 	function accepterSures(corps: Record<string, unknown>): ReponseAccepterSures {
-		const seuil = corps['seuil'] === undefined ? SEUIL_SUR : corps['seuil'];
+		const seuil = corps['seuil'] === undefined ? seuilSures() : corps['seuil'];
 		if (typeof seuil !== 'number' || seuil < 0 || seuil > 1) throw new ErreurApi('Champ « seuil » : un nombre de 0 à 1.', 400);
 		const avantGeste: { indice: number; cas: Cas }[] = [];
 		banc.forEach((c, indice) => {

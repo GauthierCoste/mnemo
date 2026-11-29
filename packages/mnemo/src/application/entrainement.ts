@@ -80,6 +80,8 @@ export type PortsEntrainement = {
 	/** Le juge (peut être gardé un moment : lu à chaque état) ; `frais` : cherché de nouveau (avant de pré-juger). */
 	juge(o?: { frais?: boolean }): JugeDisponible;
 	note: FichiersDeNote;
+	/** Seuil par défaut d'« Accepter les sûres » (0 à 1 ; réglage `entrainement.seuilSures`). */
+	seuilSures(): number;
 	apprenti: Apprenti;
 	historique: HistoriqueDesApprentissages;
 	maintenant(): Date;
@@ -102,7 +104,7 @@ export type ImplicitesDApprentissage = readonly Implicite[] | ((signal: AbortSig
 /** `seuil` : le seuil d'injection où le modèle a été mesuré (0 à 1) ; null : pas mesuré (note de départ, jamais apprise). */
 export type NoteDuNiveau = { niveau: NiveauDeNote; etat: EtatDuModele; origine: 'appris' | 'depart' | 'non_appris'; date: string | null; seuil: number | null; verdict: string; criteres: string[]; refus: string[] };
 /** `nouveauxDepuisApprentissage` : messages jugés depuis le dernier apprentissage (`nouveauxDepuis`), tous sans apprentissage. */
-export type BancEntrainement = { messages: number; valides: number; aJuger: number; aRelire: number; suretes: number[]; aPrejuger: number; silences: number; sautes: number; paires: number; nouveauxDepuisApprentissage: number };
+export type BancEntrainement = { messages: number; valides: number; aJuger: number; aRelire: number; suretes: number[]; seuilSures: number; aPrejuger: number; silences: number; sautes: number; paires: number; nouveauxDepuisApprentissage: number };
 /** `remplace` : le modèle de cet essai a remplacé le modèle d'alors (faux : l'ancien est gardé). */
 export type ResultatApprentissage = {
 	date: string;
@@ -163,8 +165,6 @@ export const ANNULATIONS_MAX = 50;
 export const SYNTHESE_MAX = 300;
 /** Erreur gardée d'un essai dans l'historique. */
 export const ERREUR_MAX = 300;
-/** Seuil de confiance de « Accepter les sûres » par défaut (D5) ; l'utilisateur le règle. */
-export const SEUIL_SUR = 0.9;
 
 const OPERATIONS: Record<GenreTache, string> = { preparer: 'préparer des messages', prejuger: 'pré-juger avec Claude', apprendre: 'apprendre la note' };
 const ENREGISTRER = 'enregistrer des jugements';
@@ -304,7 +304,7 @@ export type Entrainement = {
 	message(indice?: number): Promise<MessageAJuger | null>;
 	repondre(indice: number, reponse: ReponseMessage): Promise<{ suivant: number | null }>;
 	annuler(): Promise<{ indice: number }>;
-	/** `seuil` : 0 à 1 (`SEUIL_SUR` par défaut). */
+	/** `seuil` : 0 à 1 (le réglage `entrainement.seuilSures` par défaut). */
 	accepterSures(seuil?: number): Promise<{ acceptes: number }>;
 	/** La tâche en cours (null : aucune). */
 	tache(): TacheEntrainement | null;
@@ -468,6 +468,7 @@ export function creerEntrainement(p: PortsEntrainement): Entrainement {
 					aJuger: pr.messages - pr.messagesJuges,
 					aRelire: pr.aRelire,
 					suretes: suretesARelire(cas),
+					seuilSures: p.seuilSures(),
 					aPrejuger: cas.filter(aPrejuger).length,
 					silences: pr.silences,
 					sautes: pr.sautes,
@@ -657,7 +658,7 @@ export function creerEntrainement(p: PortsEntrainement): Entrainement {
 			});
 		},
 
-		accepterSures(seuil = SEUIL_SUR) {
+		accepterSures(seuil = p.seuilSures()) {
 			if (!Number.isFinite(seuil) || seuil < 0 || seuil > 1) return Promise.reject(new ErreurEntrainement('refuse', 'Seuil : de 0 à 100 %.'));
 			return ecrire((cas) => {
 				const r = accepterSures(cas, seuil, { maintenant: p.maintenant().toISOString() });

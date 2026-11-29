@@ -73,6 +73,8 @@ export const reglages: Forme<typeof fr> = {
 		'contexte.pistesParMessage': 'Leads offered',
 		'entrainement.automatique': 'Automatic retraining',
 		'entrainement.automatique.aide': 'in the background, after 10 judged messages or once a day',
+		'entrainement.precisionInjection': 'Required precision',
+		'entrainement.seuilSures': 'Accept confident ones from',
 		'projets.marqueurs': 'Project markers',
 		'contexte.similariteRecherche': 'Min. similarity',
 		'contexte.poidsInjection': 'Weight of a manual injection',
@@ -150,6 +152,14 @@ export const reglages: Forme<typeof fr> = {
 		'entrainement.automatique': {
 			libelle: 'Automatic score retraining',
 			explication: 'Retrain the score in the background: an hour after 10 judged messages, or once a day from your actions (➤, ✗, notes read); an accepted model is never replaced by a rejected one.',
+		},
+		'entrainement.precisionInjection': {
+			libelle: 'Required precision of automatic injection',
+			explication: 'Share of the notes injected on their own that must be useful before Mnemo injects without an action, measured when learning; lower, Mnemo injects sooner but is wrong more often.',
+		},
+		'entrainement.seuilSures': {
+			libelle: 'Threshold of « Accept confident ones »',
+			explication: 'Minimum confidence of Claude, for every note of a message, to validate the message without review; 0 %: every complete proposal.',
 		},
 		'archiviste.typesAConfirmer': {
 			libelle: 'Note types to confirm',
@@ -257,6 +267,14 @@ export const reglages: Forme<typeof fr> = {
 		pistesParMessage: {
 			aucune: 'No leads.',
 			cartes: (n) => `${n} ${pluriel('en', n, { un: 'card', autre: 'cards' })} to inject in one action.`,
+		},
+		precisionInjection: {
+			exigeante: (n) => `At least ${n} out of 100 notes injected on their own must be useful.`,
+			large: (n) => `${n} out of 100: Mnemo will inject sooner, and be wrong more often.`,
+		},
+		seuilSures: {
+			tout: 'Every complete proposal from Claude is validated without review.',
+			des: (n) => `Validated without review when Claude is at least ${n}% sure for every note.`,
 		},
 		inactiviteMinutes: {
 			econes: 'Frugal: they restart often, and search then waits for them to wake up.',

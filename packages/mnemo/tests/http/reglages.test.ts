@@ -20,7 +20,7 @@ describe('routes : réglages', () => {
 		// dans l'ordre de CHAMPS_REGLAGES, puis les règles de la mémoire (SCHEMA.md) : seuil, répétitions, 3 poids, 9 fiabilités
 		expect(vue.champs.map((x) => x.groupe)).toEqual([
 			...Array<string>(8).fill('contexte'),
-			'entrainement',
+			...Array<string>(3).fill('entrainement'),
 			'archiviste',
 			...Array<string>(8).fill('recherche'),
 			'projets',
@@ -31,6 +31,8 @@ describe('routes : réglages', () => {
 			'interface',
 			...Array<string>(14).fill('memoire'),
 		]);
+		expect(vue.champs.find((x) => x.cle === 'entrainement.precisionInjection')).toMatchObject({ defaut: 80, valeur: 80, unite: '%', min: 50, max: 99, effet: 'immediat' });
+		expect(vue.champs.find((x) => x.cle === 'entrainement.seuilSures')).toMatchObject({ defaut: 90, valeur: 90, unite: '%', min: 0, max: 100 });
 		expect(vue.champs.find((x) => x.cle === 'service.port')).toMatchObject({ defaut: 4747, valeur: 4747, effet: 'service', min: 1024, max: 65535 });
 		expect(vue.champs.find((x) => x.cle === 'modeles.inactiviteMinutes')).toMatchObject({ defaut: 15, valeur: 15, unite: 'minutes', effet: 'modeles' });
 	});

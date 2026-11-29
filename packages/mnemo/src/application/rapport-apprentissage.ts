@@ -41,7 +41,7 @@ export function rapportEnTexte(r: RapportDApprentissage, ecrits: readonly string
 		}
 		const poids = Object.entries(m.poids).map(([v, w]) => `${v} ${w.toFixed(3)}`).join(', ');
 		lignes.push(`  modèle : biais ${m.biais.toFixed(3)} ; ${poids} ; λ ${m.lambda} ; ${m.converge ? 'convergé' : 'NON CONVERGÉ'} ; ${m.paires} paires, ${m.messages} messages, ${m.sessions} sessions`);
-		if (n.mediane !== null) lignes.push(`  médiane des découpages (seuil 90 %) : ${mesuresEnTexte(n.mediane)} ; pire précision ${pourcent(n.pirePrecision)}`);
+		if (n.mediane !== null) lignes.push(`  médiane des découpages (seuil ${pourcent(n.mediane.seuil)}, précision exigée ${pourcent(n.mediane.precisionExigee)}) : ${mesuresEnTexte(n.mediane)} ; pire précision ${pourcent(n.pirePrecision)}`);
 		for (const t of n.tirages) lignes.push(`    découpage ${t.graine} : ${mesuresEnTexte(t.mesures)}${t.nonConverges === 0 ? '' : ` ; ${t.nonConverges} / ${t.apprentissages} apprentissages non convergés`}`);
 		lignes.push(`  configurations choisies aux plis : ${n.stabilite.map((s) => `${s.configuration} (${s.fois})`).join(' · ')}`);
 		lignes.push('  pertes sur tout le jeu (validation croisée, 4 plis) :');

@@ -20,6 +20,8 @@ function phrases(t: Textes): Readonly<Record<string, Phrase>> {
 			return n <= 5 ? e.seuilPiste.presqueTout : n >= 50 ? e.seuilPiste.solides : e.seuilPiste.plausibles;
 		},
 		'contexte.pistesParMessage': (n) => (n === 0 ? e.pistesParMessage.aucune : e.pistesParMessage.cartes(n)),
+		'entrainement.precisionInjection': (n) => (n >= 75 ? e.precisionInjection.exigeante(n) : e.precisionInjection.large(n)),
+		'entrainement.seuilSures': (n) => (n === 0 ? e.seuilSures.tout : e.seuilSures.des(n)),
 		'modeles.inactiviteMinutes': (n) => (n <= 5 ? e.inactiviteMinutes.econes : n >= 40 ? e.inactiviteMinutes.toujoursPrets : e.inactiviteMinutes.equilibre),
 	};
 }
