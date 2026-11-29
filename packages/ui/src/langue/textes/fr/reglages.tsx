@@ -287,7 +287,7 @@ export const reglages = {
 			equilibre: 'Un bon équilibre.',
 		},
 		remarqueSeuil: {
-			sansEffet: 'Sans effet pour l’instant : la note de confiance n’est pas encore acceptée (Mémoire › Entraîner).',
+			sansEffet: 'Sans effet pour l’instant : Mnemo n’injecte pas encore seul, la note de confiance n’est pas acceptée (Mémoire › Entraîner).',
 			mesuree: (mesure: number, n: number): string => `Note mesurée à ${mesure} % : la réapprendre pour la mesurer à ${n} %.`,
 		},
 	},

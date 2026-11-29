@@ -109,9 +109,9 @@ describe('coupuresDesNiveaux et avecLesCoupures', () => {
 		expect(suivis.sens.etat).toBe('coupe');
 		expect(suivis.complets.etat).toBe('refuse');
 		const signaux = { cosinus: 0.5, cosinusRelatif: 0.1, cosinusZ: 0.1, bm25Relatif: 1, signalSession: 0, apriori: 0 };
-		expect(noterLaCandidate(modeles(), signaux)).toMatchObject({ accepte: true, niveau: 'sens' });
+		expect(noterLaCandidate(modeles(), signaux)).toMatchObject({ calibree: true, injecte: true, niveau: 'sens' });
 		const coupee = noterLaCandidate(suivis, signaux)!;
-		expect(coupee).toMatchObject({ accepte: true, coupee: true, niveau: 'sens' });
+		expect(coupee).toMatchObject({ calibree: true, injecte: false, coupee: true, niveau: 'sens' });
 		expect(coupee.p).toBe(noterLaCandidate(modeles(), signaux)!.p);
 		expect(noterLaCandidate(modeles(), signaux)).not.toHaveProperty('coupee');
 		// rien de coupé : inchangés
@@ -130,7 +130,7 @@ describe('coupuresDesNiveaux et avecLesCoupures', () => {
 		expect(noteDInjection(libre)).toBe(libre);
 		const n = noterLaCandidate(avecLesCoupures(tous(), { complets: coupure, sens: null }), signaux)!;
 		expect(n).toMatchObject({ niveau: 'complets', coupee: true, p: libre.p });
-		expect(noteDInjection(n)).toMatchObject({ niveau: 'sens', accepte: true });
+		expect(noteDInjection(n)).toMatchObject({ niveau: 'sens', injecte: true });
 		expect(noteDInjection(n)).not.toHaveProperty('coupee');
 		// Sens coupé aussi, ou refusé : aucun relais
 		expect(noteDInjection(noterLaCandidate(avecLesCoupures(tous(), { complets: coupure, sens: { ...coupure, niveau: 'sens' } }), signaux))).toBeNull();

@@ -228,3 +228,29 @@ export function apprendreRegression(tous: readonly Exemple[], options: OptionsRe
 	});
 	return { biais, poids, converge };
 }
+
+/**
+ * Le biais réappris sur `exemples`, les poids gardés (Newton à une dimension sur la perte moyenne pondérée, la même pénalité
+ * minime) : la note garde l'ordre appris ailleurs, et son niveau d'ensemble est celui des exemples (à l'optimum, la somme des
+ * `p` égale le nombre de pertinentes). Sans exemple, le modèle tel quel.
+ */
+export function recalerBiais(r: Regression, exemples: readonly Exemple[]): Regression {
+	const retenus = exemples.filter((e) => poidsDe(e) > 0);
+	const total = retenus.reduce((s, e) => s + poidsDe(e), 0);
+	if (total === 0) return r;
+	const decalages = retenus.map((e) => marge({ biais: 0, poids: r.poids }, e.x));
+	let b = r.biais;
+	for (let iteration = 0; iteration < 100; iteration++) {
+		let g = PENALITE_BIAIS * b;
+		let h = PENALITE_BIAIS;
+		retenus.forEach((e, i) => {
+			const p = sigmoide(b + decalages[i]!);
+			g += (poidsDe(e) * (p - (e.y ? 1 : 0))) / total;
+			h += (poidsDe(e) * p * (1 - p)) / total;
+		});
+		const pas = g / Math.max(h, 1e-12);
+		b -= Math.max(-5, Math.min(5, pas));
+		if (Math.abs(pas) < 1e-10) break;
+	}
+	return { ...r, biais: b };
+}

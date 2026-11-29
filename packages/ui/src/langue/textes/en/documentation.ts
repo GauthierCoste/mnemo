@@ -55,7 +55,7 @@ export const documentation: Forme<typeof fr> = {
 		titre: 'Recall',
 		etapes: [
 			'Candidates: project, named notes, neighbors of manual injections.',
-			'Score: meaning and signals, then learned model; % if the model is accepted.',
+			'Score: meaning and signals, then learned model; % if the model is calibrated or accepted.',
 			'Decision: injected in full, lead (title, path, first sentence), or nothing.',
 		],
 		legende: 'Settings › Memory › Recall',

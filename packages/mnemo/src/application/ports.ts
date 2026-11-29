@@ -599,6 +599,10 @@ export type Classe = {
 	p?: number | null;
 	/** `p` sans le terme de l'a priori (garde de l'injection automatique) ; présent avec `p` seulement. */
 	pSansApriori?: number;
+	/** Avec `p` : plafond d'affichage du modèle (0 à 1, au-dessus : « plus de X % ») ; absent : aucun. */
+	plafond?: number;
+	/** Avec `p` : note d'un modèle calibré qui n'injecte pas seul. */
+	sansInjection?: true;
 	/** Note d'un modèle appris mais refusé (`p` absent ou null) : affichée en gris, jamais pour injecter ni apprendre. */
 	pNonCalibree?: number;
 	/** `pNonCalibree` vient d'un modèle de départ (livré avec Mnemo). */

@@ -185,7 +185,7 @@ export const sessions = {
 			sansNote:
 				"Ordre seul : aucune note apprise et validée sur les jugements pour les modèles installés (note de départ à entraîner, pas encore apprise, refusée, ou modèles changés depuis). L'ordre suit le sens et les mots ; sans %, ni injection par Mnemo.",
 		},
-		repos: { coupee: 'injection coupée', calibre: 'calibré', ordreSeul: 'ordre seul' },
+		repos: { coupee: 'injection coupée', calibre: 'calibré', sansInjection: 'calibré, sans injection', ordreSeul: 'ordre seul' },
 		mode: {
 			auto: 'auto',
 			autoNote: (note: string): string => `auto ${note}`,
@@ -222,6 +222,11 @@ export const sessions = {
 		classee: 'Classée pour ce message',
 		enPiste: ' – envoyée en piste dans la session (titre et résumé)',
 		noteBulle: (note: string): string => `${note} : chance que la fiche soit utile à ce message (note apprise sur les jugements)`,
+		/** Au-dessus du plafond d'affichage : « > 20 % » dans la colonne, « plus de 20 % » en clair. */
+		plusDe: (plafond: string): string => `>\u00a0${plafond}`,
+		plusDeResume: (plafond: string): string => `plus de ${plafond}`,
+		plusDeBulle: (plafond: string): string =>
+			`Plus de ${plafond} : chance que la fiche soit utile à ce message ; les % ne sont vérifiés que jusqu'à ${plafond} (note apprise sur les jugements)`,
 		rangBulle: (rang: number): string => `Rang ${rang} : ordre seul, sans note calibrée`,
 		rang: (rang: number): string => `rang ${rang}`,
 		/** Sépare les parties d'un résumé ou d'une info-bulle : « 87 % – liée – piste ». */

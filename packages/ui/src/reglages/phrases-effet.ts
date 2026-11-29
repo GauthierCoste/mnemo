@@ -28,8 +28,8 @@ function phrases(t: Textes): Readonly<Record<string, Phrase>> {
 
 /**
  * Ce que le seuil d'injection fait vraiment aujourd'hui, selon la note de confiance (`niveaux` : état et seuil mesuré de chaque
- * niveau) ; null : rien à dire (jamais d'injection, état inconnu, ou note acceptée mesurée à ce seuil). Une note refusée ne
- * donne pas de % : rien n'est injecté seul, quel que soit le seuil. Une note acceptée mesurée à un autre seuil injecte à
+ * niveau) ; null : rien à dire (jamais d'injection, état inconnu, ou note acceptée mesurée à ce seuil). Seule une note acceptée
+ * injecte seule : refusée, de départ ou calibrée (des % justes, sans le second verdict), rien n'est injecté, quel que soit le seuil. Une note acceptée mesurée à un autre seuil injecte à
  * celui-ci sans y avoir été mesurée.
  */
 export function remarqueSeuilInjection(n: number, niveaux: readonly Pick<NoteDuNiveauVue, 'etat' | 'seuil'>[] | undefined, t: Textes = TEXTES.fr): string | null {

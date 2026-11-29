@@ -1,23 +1,27 @@
 /**
- * Avancement de la note de confiance vers ses premiers % (page Entraîner) : tant qu'un modèle n'est pas accepté, ce qui manque
- * en volume pour que les critères de précision veuillent dire quelque chose. Trois volumes (spec § 4.3) : fiches que Mnemo
- * injecterait, sessions où il injecterait, messages « Rien d'utile ici » (et leurs sessions). L'avancement est celui du plus en
- * retard, qui bloque : un repère, pas une promesse (les fiches injectables dépendent du modèle lui-même). Pur.
+ * Avancement de la note de confiance vers ses premiers % (page Entraîner, « Vers les vrais résultats ») : tant qu'aucun modèle
+ * ne passe « les % sont justes », ce qui manque en volume pour que ce verdict veuille dire quelque chose. Quatre volumes, que
+ * l'utilisateur fait avancer en jugeant (deux verdicts du 29/11/2026) : fiches jugées (paires), fiches jugées utiles, sessions
+ * jugées, messages « Rien d'utile ici » (et leurs sessions). L'avancement est celui du plus en retard, qui bloque. Pur.
  */
 import { CRITERES } from './acceptation-note.ts';
 import type { MesuresDuModele } from './modele-de-note.ts';
 
-export type NomDeVolume = 'injections' | 'sessions' | 'silences';
+export type NomDeVolume = 'paires' | 'utiles' | 'sessions' | 'silences';
 /** Un volume : `fait` sur `cible` ; les silences disent aussi leurs sessions. */
 export type Volume = { nom: NomDeVolume; fait: number; cible: number; sessions?: { fait: number; cible: number } };
 
 const part = (fait: number, cible: number): number => Math.min(1, cible <= 0 ? 1 : fait / cible);
 
-/** Les trois volumes d'un modèle mesuré ; sans les sessions des silences (modèle d'avant la 1.11.5) : seuls les messages comptent. */
-export function volumesDe(m: Pick<MesuresDuModele, 'injections' | 'sessions' | 'silences' | 'sessionsSilence'>): Volume[] {
+/**
+ * Les quatre volumes d'un modèle mesuré. Un modèle mesuré avant les deux verdicts n'a pas les volumes de la calibration : 0
+ * (le prochain apprentissage les mesure) ; sans les sessions des silences (avant la 1.11.5) : seuls les messages comptent.
+ */
+export function volumesDe(m: Pick<MesuresDuModele, 'pairesJugees' | 'utiles' | 'sessionsJugees' | 'silences' | 'sessionsSilence'>): Volume[] {
 	return [
-		{ nom: 'injections', fait: m.injections, cible: CRITERES.injectionsMin },
-		{ nom: 'sessions', fait: m.sessions, cible: CRITERES.sessionsMin },
+		{ nom: 'paires', fait: m.pairesJugees ?? 0, cible: CRITERES.pairesMin },
+		{ nom: 'utiles', fait: m.utiles ?? 0, cible: CRITERES.utilesMin },
+		{ nom: 'sessions', fait: m.sessionsJugees ?? 0, cible: CRITERES.sessionsJugeesMin },
 		{
 			nom: 'silences',
 			fait: m.silences,

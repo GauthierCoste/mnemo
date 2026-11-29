@@ -160,7 +160,7 @@ export function fichiersDeLaNote(racine: string) {
 	};
 }
 
-const ETATS = ['accepte', 'coupe', 'refuse', 'depart', 'non_appris'] as const;
+const ETATS = ['accepte', 'coupe', 'calibre', 'refuse', 'depart', 'non_appris'] as const;
 
 /** Une ligne de l'historique lue ; null si elle est mal formée (laissée). */
 function lireLigne(v: unknown): LigneHistorique | null {

@@ -10,6 +10,7 @@ const jourMois = (ms: number): string => {
 	return `${deux(d.getDate())}/${deux(d.getMonth() + 1)}`;
 };
 /** `1 message`, `3 messages` : au-delà de 1, le pluriel (accord des participes compris). */
+const NOMBRES_EN_LETTRES: readonly string[] = ['zéro', 'une', 'deux', 'trois', 'quatre', 'cinq'];
 const accorder = (n: number, un: string, autre: string): string => `${n} ${pluriel('fr', n, { un, autre })}`;
 const MOIS_ANNEE =new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const nombre = (n: number): string => NOMBRE.format(n);
@@ -229,7 +230,7 @@ export const memoire = {
 	entrainer: {
 		niveaux: { complets: 'Complets', sens: 'Sens seul' },
 		/** L'état d'une note en un mot (puce) ; la note est féminine. */
-		etats: { accepte: 'Acceptée', coupe: 'Injection coupée', refuse: 'Refusée', depart: 'De départ', non_appris: 'Pas entraînée' },
+		etats: { accepte: 'Acceptée', calibre: 'Calibrée', coupe: 'Injection coupée', refuse: 'Refusée', depart: 'De départ', non_appris: 'Pas entraînée' },
 		/** « Complets et Sens seul » */
 		nomsDesNiveaux: (noms: readonly string[]) => noms.join(' et '),
 		/** « 82 % » d'une part de 0 à 1. */
@@ -260,20 +261,21 @@ export const memoire = {
 		avancement: {
 			titre: 'Vers les vrais résultats',
 			explicationSansApprentissage:
-				'Les vrais résultats (des % justes, et Mnemo qui injecte seul) viennent quand assez de fiches, de sessions et de messages « Rien d’utile ici » sont jugés. L’avancement est connu au premier apprentissage.',
+				'Les vrais résultats commencent par des % justes : ils viennent quand assez de fiches (dont des utiles), de sessions et de messages « Rien d’utile ici » sont jugés. L’avancement est connu au premier apprentissage.',
 			/** `parNiveau` : la part de chaque niveau (« Complets 40 % »), vide avec un seul niveau. */
-			explication: (seuil: string, parNiveau: readonly string[]) =>
-				`Les vrais résultats (des % justes, et Mnemo qui injecte seul) viennent quand les trois volumes sont atteints, puis la précision. L’avancement est celui du volume le plus en retard : c’est lui qui bloque. Mesuré au dernier apprentissage, au seuil de ${seuil}.${parNiveau.length > 0 ? ` ${parNiveau.join(', ')}.` : ''}`,
+			explication: (parNiveau: readonly string[]) =>
+				`Les vrais résultats commencent par des % justes : ils viennent quand les quatre volumes sont atteints, puis la calibration vérifiée. L’avancement est celui du volume le plus en retard : c’est lui qui bloque. Mesuré au dernier apprentissage.${parNiveau.length > 0 ? ` ${parNiveau.join(', ')}.` : ''}`,
 			partDuNiveau: (niveau: string, part: string) => `${niveau} ${part}`,
 			inchange: (depuis: number) => `inchangé depuis le ${jourMois(depuis)}`,
 			ecart: (points: number, depuis: number) => `${points > 0 ? '+' : '−'}${Math.abs(points)} pts depuis le ${jourMois(depuis)}`,
 			ecartTitre: (quand: string) => `Écart avec l’apprentissage du ${quand}.`,
-			volumes: { injections: 'fiches injectables', sessions: 'sessions', silences: '« Rien d’utile ici »' },
-			/** Ce qu'un volume compte, pour son infobulle ; `seuil` ne sert qu'aux fiches injectables. */
+			volumes: { paires: 'jugements', utiles: 'utiles', sessions: 'sessions', silences: '« Rien d’utile ici »' },
+			/** Ce qu'un volume compte, pour son infobulle. */
 			sensDesVolumes: {
-				injections: (cible: number, seuil: string) => `Fiches que Mnemo injecterait seul, notées au-dessus de ${seuil} (il en faut ${cible}).`,
-				sessions: (cible: number, _seuil: string) => `Sessions où Mnemo injecterait au moins une fiche (il en faut ${cible}).`,
-				silences: (cible: number, _seuil: string) => `Messages jugés « Rien d'utile ici » (il en faut ${cible}).`,
+				paires: (cible: number) => `Fiches jugées utiles ou pas utiles, une par message (il en faut ${cible}).`,
+				utiles: (cible: number) => `Fiches jugées utiles (il en faut ${cible}).`,
+				sessions: (cible: number) => `Sessions réelles dont des messages sont jugés (il en faut ${cible}).`,
+				silences: (cible: number) => `Messages jugés « Rien d’utile ici » (il en faut ${cible}).`,
 			},
 			venusDeSessions: (fait: number, cible: number) => ` Venus de ${fait} sessions, il en faut ${cible}.`,
 			volumeAtteintResteQualite: 'volume atteint ; reste la qualité',
@@ -286,6 +288,27 @@ export const memoire = {
 				</>
 			),
 			volumeAtteint: 'Volume atteint',
+		},
+		/** Le second verdict, « Mnemo injecte seul », sous la note (tant qu'il n'est pas passé). */
+		injection: {
+			titre: 'Injection seule',
+			etats: { attend_pourcents: 'En attente', attend_preuve: 'En attente', refusee: 'Refusée' },
+			attendPourcents: 'attend des % justes',
+			/** « une à deux fois » : combien de fois la note dépasse le seuil pour 100 messages jugés. */
+			frequence: (parCent: number) =>
+				parCent < 1 ? 'moins d’une fois' : parCent <= 2.5 ? 'une à deux fois' : `environ ${Math.round(parCent)} fois`,
+			tropRare: (seuil: string, frequence: string) =>
+				`la note dépasse ${seuil} ${frequence} pour 100 messages : l’injection attend une note plus fine, pas plus de jugements`,
+			jamais: (seuil: string) => `aucune fiche ne dépasse ${seuil} : l’injection attend une note plus fine, pas plus de jugements`,
+			impossible: (precision: string) => `une précision de ${precision} ne peut pas se prouver : la baisser dans les Réglages`,
+			preuve: (seuil: string, injections: number, erreurs: number, requises: number, messages: number) =>
+				`${accorder(injections, 'fiche', 'fiches')} au-dessus de ${seuil} dont ${erreurs === 0 ? 'aucune fausse' : erreurs === 1 ? 'une fausse' : `${erreurs} fausses`}, il en faut ${requises} : environ ${accorder(messages, 'message', 'messages')} à juger de plus`,
+			/** Les paliers du critère séquentiel : « 9 justes sans erreur, ou 15 avec une, 21 avec deux, 25 avec trois ». */
+			paliers: ([premier, ...autres]: readonly { erreurs: number; injections: number }[]) =>
+				[`${premier?.injections ?? 0} justes sans erreur`, autres.map((p) => `${p.injections} avec ${NOMBRES_EN_LETTRES[p.erreurs] ?? p.erreurs}`).join(', ')].filter((x) => x !== '').join(', ou '),
+			paliersTitre: (precision: string, sessions: number, cible: number) =>
+				`Mnemo injecte seul quand la précision de ${precision} est prouvée sur les fiches qu’il injecterait, et sur ${cible} sessions au moins (${sessions} aujourd’hui).`,
+			niveau: (niveau: string, phrase: string) => `${niveau} : ${phrase}`,
 		},
 		tache: {
 			titre: 'Tâche en cours',
@@ -360,6 +383,7 @@ export const memoire = {
 			quand: (date: string, messages: number, sessions: number) => `${date} – ${accorder(messages, 'message', 'messages')} de ${accorder(sessions, 'session', 'sessions')}`,
 			garde: 'Le modèle d’alors a été gardé.',
 			toujoursRefuse: 'Toujours refusé : ce modèle remplace celui d’alors, sans % non plus, et ordonne le classement.',
+			calibreSeulement: 'Son modèle a remplacé le modèle d’alors : des % justes, pas encore d’injection seule.',
 			remplace: 'Son modèle a remplacé le modèle d’alors.',
 			manque: 'Ce qui a manqué :',
 			fiabilite: (jugements: number) => `Table de fiabilité (${accorder(jugements, 'jugement', 'jugements')})`,

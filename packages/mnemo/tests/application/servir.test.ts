@@ -6,6 +6,7 @@ import type { DemandeServir, Servi } from '../../src/application/servir.ts';
 import type { Dependances, Sens } from '../../src/application/ports.ts';
 import { dureeDuReranker } from '../../src/application/duree-reranker.ts';
 import { modelesActifs } from '../../src/application/note-du-classement.ts';
+import { classementDuJournal } from '../../src/application/classement-du-message.ts';
 import { avecLesCoupures } from '../../src/domaine/suivi-injection.ts';
 import { SANS_EXTRACTION, synchroniser } from '../../src/application/synchroniser.ts';
 import { vectoriser } from '../../src/application/vectoriser.ts';
@@ -283,6 +284,22 @@ describe('servir : injection automatique (note de confiance acceptée)', () => {
 		expect(s.calcul.classement.filter((l) => l.auto === true)).toHaveLength(1);
 		// la section vient après la fiche de position et avant les pistes
 		expect(s.texte.indexOf(TITRE_INJECTEES_PAR_MNEMO)).toBeGreaterThan(s.texte.indexOf('### Vela'));
+	});
+
+	it('modèle calibré (« les % sont justes » sans « Mnemo injecte seul ») : % et plafond au classement, jamais d’injection', async () => {
+		const dep = await memoireNotee();
+		avecModeles(dep, { sens: modele({ accepte: false, calibre: true, plafond: 0.4, refusCalibration: [], refus: ['2 injections simulées dont 0 fausses (au moins 9 pour 0 fausses)'] }) });
+		const s = await servir(dep, demande());
+		expect(injectees(s)).toEqual([]);
+		expect(s.texte).not.toContain(TITRE_INJECTEES_PAR_MNEMO);
+		expect(cartes(s)).toContain(AVOIRS);
+		const avoirs = s.calcul.classement.find((l) => l.chemin === AVOIRS)!;
+		expect(avoirs.p!).toBeGreaterThanOrEqual(0.9);
+		expect(avoirs).toMatchObject({ plafond: 0.4, sansInjection: true });
+		expect(s.calcul.calibree).toBe(true);
+		expect(s.calcul.classement.every((l) => l.auto !== true)).toBe(true);
+		// au journal aussi
+		expect(classementDuJournal(s.calcul.classement).find((l) => l.id === AVOIRS)).toMatchObject({ plafond: 0.4, sansInjection: true });
 	});
 
 	it('seuil à 100 : jamais d’injection ; la fiche reste une piste', async () => {

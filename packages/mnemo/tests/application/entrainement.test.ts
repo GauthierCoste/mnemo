@@ -116,8 +116,9 @@ function faux(cas: CasContexte[], o: Partial<PortsEntrainement> & { modeles?: Mo
 
 /** Un rapport réduit à ce que l'entraînement lit : coefficients, niveaux (modèle, fiabilité), date, messages, sessions. */
 function rapportFactice(accepte = false): RapportDApprentissage {
-	const complets = appris({ accepte, refus: accepte ? [] : ['3 injections simulées (au moins 25)'], paires: 40 });
-	const sens = appris({ accepte: false, refus: ['pas assez de messages silence : 2 de 1 sessions réelles (au moins 20 de 5)'], paires: 40 });
+	const complets = appris({ accepte, calibre: accepte, refusCalibration: accepte ? [] : ['999 paires jugées (au moins 1000)'], refus: accepte ? [] : ['999 paires jugées (au moins 1000)', '3 injections simulées dont 0 fausses (au moins 9 pour 0 fausses)'], paires: 40 });
+	const silences = 'pas assez de messages silence : 2 de 1 sessions réelles (au moins 20 de 5)';
+	const sens = appris({ accepte: false, calibre: false, refusCalibration: [silences], refus: [silences], paires: 40 });
 	return {
 		date: MAINTENANT.toISOString(),
 		messages: 12,
@@ -152,8 +153,10 @@ describe("entraînement de la note : l'état", () => {
 				origine: 'appris',
 				date: '2026-11-20T10:00:00.000Z',
 				seuil: null,
+				plafond: null,
 				verdict: 'Refusé : la note ordonne le classement, sans %',
-				criteres: ['trop peu de fiches que Mnemo injecterait (note au-dessus de 90 %) : 3, il en faut 25'],
+				// un modèle refusé d'avant les deux verdicts : à entraîner de nouveau
+				criteres: ['apprise avant les deux verdicts (% justes, injection seule) : à entraîner de nouveau'],
 				refus: ['3 injections simulées (au moins 25)'],
 			},
 			{
@@ -162,11 +165,13 @@ describe("entraînement de la note : l'état", () => {
 				origine: 'depart',
 				date: '2026-11-20T10:00:00.000Z',
 				seuil: null,
+				plafond: null,
 				verdict: 'Note de départ, à entraîner : elle ordonne le classement, sans %',
 				criteres: ['note de départ livrée avec Mnemo, pas encore entraînée sur les jugements'],
 				refus: [REFUS_DEPART],
 			},
 		]);
+		expect(etat.injection).toEqual({ genre: 'attend_pourcents' });
 		expect(etat.juge).toEqual({ disponible: false, raison: 'Claude Code introuvable' });
 		expect(etat.tache).toBeNull();
 		expect(etat.resultat).toBeNull();
@@ -491,7 +496,7 @@ describe('entraînement de la note : apprendre et revenir (D6)', () => {
 		const vue = await e.etat();
 		expect(vue.note.avant).toBe(true);
 		expect(vue.resultat).toMatchObject({ date: MAINTENANT.toISOString(), messages: 12, sessions: 4 });
-		expect(vue.resultat!.niveaux[0]).toMatchObject({ niveau: 'complets', accepte: false, verdict: 'Refusé : la note ordonne le classement, sans %', criteres: ['trop peu de fiches que Mnemo injecterait (note au-dessus de 90 %) : 3, il en faut 25'], paires: 40 });
+		expect(vue.resultat!.niveaux[0]).toMatchObject({ niveau: 'complets', accepte: false, verdict: 'Refusé : la note ordonne le classement, sans %', calibre: false, plafond: 0, criteres: ['trop peu de fiches jugées : 999 jugements, il en faut 1000'], paires: 40 });
 		expect(vue.resultat!.niveaux[1]!.criteres).toEqual(["trop peu de messages « Rien d'utile ici » : 2 venus de 1 session, il en faut 20 venus de 5"]);
 		expect(vue.historique[0]!.origine).toBe('manuel');
 	});

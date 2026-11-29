@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apprendreRegression, perteMoyenne, probabilite, sigmoide } from '../../src/domaine/regression-logistique.ts';
+import { apprendreRegression, perteMoyenne, probabilite, recalerBiais, sigmoide } from '../../src/domaine/regression-logistique.ts';
 import type { Exemple } from '../../src/domaine/regression-logistique.ts';
 
 /** Générateur pseudo-aléatoire déterministe (mulberry32). */
@@ -111,5 +111,24 @@ describe('apprendreRegression', () => {
 		expect(a.poids[0]).toBeCloseTo(b.poids[0]!, 6);
 		expect(() => apprendreRegression([{ x: [1], y: true, poids: -1 }], { lambda: 0.01 })).toThrow();
 		expect(() => apprendreRegression([{ x: [1], y: true, poids: Number.NaN }], { lambda: 0.01 })).toThrow();
+	});
+});
+
+describe('recalerBiais', () => {
+	it('réapprend le biais seul : poids gardés, somme des p égale aux pertinentes des exemples donnés', () => {
+		const banc = tirer(3000, -3, [1, 2]);
+		// des exemples surtout positifs, lourds : ils tirent le niveau d'ensemble vers le haut
+		const gestes = tirer(300, 1, [1, 2], 11).map((e) => ({ ...e, y: true, poids: 5 }));
+		const r = apprendreRegression([...banc, ...gestes], { lambda: 0.001 });
+		const pertinentes = banc.filter((e) => e.y).length;
+		const somme = (m: typeof r) => banc.reduce((s, e) => s + probabilite(m, e.x), 0);
+		expect(somme(r) / pertinentes).toBeGreaterThan(1.5);
+		const recale = recalerBiais(r, banc);
+		expect(recale.poids).toEqual(r.poids);
+		// à la pénalité minime du biais près
+		expect(somme(recale)).toBeCloseTo(pertinentes, 1);
+		expect(recale.biais).toBeLessThan(r.biais);
+		// sans exemple : tel quel
+		expect(recalerBiais(r, [])).toEqual(r);
 	});
 });

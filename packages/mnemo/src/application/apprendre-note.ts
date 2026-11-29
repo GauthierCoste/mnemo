@@ -13,28 +13,31 @@
  *
  * Validation emboîtée, groupée par session : 5 plis extérieurs ; dans chacun, 4 plis intérieurs choisissent la configuration
  * (requête seule ou jointe, cosinus médiane ou z-score, avec ou sans a priori) et λ sur la perte logistique ; le modèle ainsi
- * choisi, appris sur les 4 plis extérieurs restants, note le 5e. L'acceptation se mesure sur l'union des notes extérieures,
- * et le découpage des sessions est répété 3 fois (graines fixes) : on accepte si la médiane des mesures passe les critères et
- * qu'aucun découpage n'a une précision pessimiste sous 0,85.
+ * choisi, appris sur les 4 plis extérieurs restants, note le 5e. Les deux verdicts (« les % sont justes », « Mnemo injecte
+ * seul ») se mesurent sur l'union des notes extérieures, et le découpage des sessions est répété 3 fois (graines fixes) : un
+ * verdict tient si la médiane des mesures passe ses critères, et ni le gain de log-loss (les %), ni la précision pessimiste
+ * (l'injection) d'aucun découpage ne tombe sous son minimum. « Mnemo injecte seul » exige « les % sont justes ».
  *
  * Paires implicites des gestes (`domaine/paires-des-gestes.ts`, spec « entraîner la note » D8) : elles s'ajoutent, pondérées,
  * aux exemples d'apprentissage de chaque pli (intérieur et extérieur) dont leur session n'est pas le pli de test (une session
  * absente du banc est toujours du côté de l'apprentissage), et au modèle final ; jamais aux notes hors pli, aux pertes de la
- * validation intérieure ni aux mesures d'acceptation. Leurs signaux sont ceux d'une seule requête (celle du hook), pris pour
+ * validation intérieure ni aux mesures d'acceptation. Elles apprennent les poids (l'ordre) ; le biais est ensuite réappris sur
+ * les seules paires du banc de l'apprentissage, poids gardés (D1, deux verdicts du 29/11/2026) : les gestes, peu nombreux et
+ * presque tous positifs, ne déplacent pas le niveau d'ensemble de la note, et ses % restent ceux des jugements validés. Leurs signaux sont ceux d'une seule requête (celle du hook), pris pour
  * toutes les variantes essayées ; une paire sans une variable de la configuration (logit au niveau Complets, z-score) est
  * laissée.
  *
  * Niveau Complets comme au hook : chaque message est d'abord noté par le modèle Sens seul ; seules ses 8 premières reçoivent la
  * note Complets (logit du reranker) et peuvent être injectées ; les autres gardent la note Sens seul (panneau, pistes).
  */
-import { accepter, calibration, criteresDePrecision, grilleDesSeuils, mesurerAcceptation, REGLAGE_PAR_DEFAUT, SESSION_MANUELLE } from '../domaine/acceptation-note.ts';
+import { calibration, criteresDePrecision, examinerCalibration, examinerInjection, grilleDesSeuils, mesurerAcceptation, REGLAGE_PAR_DEFAUT, SESSION_MANUELLE } from '../domaine/acceptation-note.ts';
 import type { CandidateNotee, ReglageDInjection, CaseDeSeuils, MesuresDAcceptation, MessageNote, StatutDeJugement } from '../domaine/acceptation-note.ts';
 import { plisParSessionMelanges } from '../domaine/mesures-banc.ts';
 import type { TrancheFiabilite } from '../domaine/mesures-banc.ts';
 import { echelleDesSignaux, identiteDifferente, MAXIMUMS_DES_POIDS, modeleNonAppris, NIVEAUX_DE_NOTE, RERANKEES_SIMULEES, VARIABLES_DU_NIVEAU, VARIABLES_MAX, variablesDeNote } from '../domaine/modele-de-note.ts';
 import { REGLAGES_PAR_DEFAUT } from '../domaine/reglages.ts';
 import type { CoefficientsNote, EchelleDesSignaux, IdentiteDesModeles, MesuresDuModele, MethodeCosinus, ModeleDeNote, NiveauDeNote, RequeteDeNote, SignauxDeNote, VariableDeNote } from '../domaine/modele-de-note.ts';
-import { apprendreRegression, marge, perteMoyenne, sigmoide } from '../domaine/regression-logistique.ts';
+import { apprendreRegression, marge, perteMoyenne, recalerBiais, sigmoide } from '../domaine/regression-logistique.ts';
 import type { Exemple, Regression } from '../domaine/regression-logistique.ts';
 import type { PaireImplicite } from '../domaine/paires-des-gestes.ts';
 import type { CasContexte } from './banc-contexte.ts';
@@ -187,10 +190,16 @@ const maximumsDu = (niveau: NiveauDeNote) => VARIABLES_DU_NIVEAU[niveau].map((v)
 /** Un modèle appris pour un niveau, avec sa configuration. */
 export type ModeleAppris = { niveau: NiveauDeNote; conf: Configuration; r: Regression };
 
-/** Apprend un niveau sur les paires du banc de `messages`, plus les paires implicites données (déjà choisies pour ce pli). */
+/**
+ * Apprend un niveau sur les paires du banc de `messages`, plus les paires implicites données (déjà choisies pour ce pli) ; avec
+ * des paires implicites, le biais est réappris sur les seules paires du banc (poids gardés) : elles ne déplacent pas le niveau
+ * d'ensemble de la note.
+ */
 export function apprendreModele(messages: readonly MessageDuJeu[], niveau: NiveauDeNote, conf: Configuration, implicites: readonly Implicite[] = []): ModeleAppris {
-	const exemples = [...exemplesDe(messages, niveau, conf), ...exemplesImplicites(implicites, niveau, conf)];
-	return { niveau, conf, r: apprendreRegression(exemples, { lambda: conf.lambda, maximums: maximumsDu(niveau) }) };
+	const banc = exemplesDe(messages, niveau, conf);
+	const gestes = exemplesImplicites(implicites, niveau, conf);
+	const r = apprendreRegression([...banc, ...gestes], { lambda: conf.lambda, maximums: maximumsDu(niveau) });
+	return { niveau, conf, r: gestes.length === 0 ? r : recalerBiais(r, banc) };
 }
 
 /** Assez de paires d'apprentissage où l'a priori est non nul, venues d'assez de sessions, pour l'essayer. */
@@ -372,7 +381,7 @@ function medianeDes<T extends object>(objets: readonly T[]): T | null {
 	return Object.fromEntries(Object.keys(objets[0]!).map((cle) => [cle, mediane(objets.map((o) => (o as Record<string, number | null>)[cle] ?? null))])) as T;
 }
 
-function resumer(m: MesuresDAcceptation, pirePrecision: number | null): MesuresDuModele {
+function resumer(m: MesuresDAcceptation, pirePrecision: number | null, pireGainLogLoss: number | null): MesuresDuModele {
 	return {
 		seuil: m.seuil,
 		precisionExigee: m.precisionExigee,
@@ -395,6 +404,14 @@ function resumer(m: MesuresDAcceptation, pirePrecision: number | null): MesuresD
 		utilesAtteintes: m.utilesAtteintes,
 		rappel10: m.rappel10,
 		pirePrecision,
+		justes: m.justes,
+		pairesJugees: m.pairesJugees,
+		utiles: m.utiles,
+		sessionsJugees: m.sessionsJugees,
+		observeSurAnnonce: m.observeSurAnnonce,
+		gainLogLoss: m.gainLogLoss,
+		pireGainLogLoss,
+		plafond: m.plafond,
 	};
 }
 
@@ -463,13 +480,20 @@ function apprendreNiveau(
 	const grille = tirages[0]!.grille.map((c, i) => ({ ...medianeDes(tirages.map((t) => t.grille[i]!))!, seuil: c.seuil, seuilPiste: c.seuilPiste }));
 	const compte = new Map<string, number>();
 	for (const t of tirages) for (const c of t.configurations) compte.set(c, (compte.get(c) ?? 0) + 1);
-	const refus = accepter(medianes).refus;
+	const gains = tirages.map((t) => t.mesures.gainLogLoss);
+	const pireGainLogLoss = gains.some((g) => g === null) ? null : Math.min(...(gains as number[]));
+	// « les % sont justes » : la calibration, et ce qui empêche de savoir quels modèles ont noté
+	const refusCalibration = examinerCalibration(medianes, pireGainLogLoss).refus;
+	if (jeu.installes.sens === null || (niveau === 'complets' && jeu.installes.reranker === null)) refusCalibration.push('modèles installés inconnus');
+	if (jeu.identite.manquante > 0) refusCalibration.push(`identité des modèles absente sur ${jeu.identite.manquante} cas (--completer la recalcule)`);
+	// « Mnemo injecte seul »
+	const refusInjection = examinerInjection(medianes).refus;
 	const { pirePrecisionMin } = criteresDePrecision(o.reglage.precision);
 	if (pirePrecision < pirePrecisionMin) {
-		refus.push(`un découpage des sessions donne une précision de ${Math.round(pirePrecision * 1000) / 10} % (au moins ${Math.round(pirePrecisionMin * 100)} % à chaque découpage)`);
+		refusInjection.push(`un découpage des sessions donne une précision de ${Math.round(pirePrecision * 1000) / 10} % (au moins ${Math.round(pirePrecisionMin * 100)} % à chaque découpage)`);
 	}
-	if (jeu.installes.sens === null || (niveau === 'complets' && jeu.installes.reranker === null)) refus.push('modèles installés inconnus');
-	if (jeu.identite.manquante > 0) refus.push(`identité des modèles absente sur ${jeu.identite.manquante} cas (--completer la recalcule)`);
+	const refus = [...refusCalibration, ...refusInjection];
+	const calibre = refusCalibration.length === 0;
 	const final = apprendreModele(jeu.messages, niveau, retenue, o.implicites);
 	const utilisees = exemplesImplicites(o.implicites, niveau, retenue).length;
 	const notesFinales = jeu.messages.flatMap((m) => {
@@ -478,6 +502,9 @@ function apprendreNiveau(
 	});
 	const modele: ModeleDeNote = {
 		accepte: refus.length === 0,
+		calibre,
+		plafond: calibre ? medianes.plafond : 0,
+		refusCalibration,
 		biais: final.r.biais,
 		poids: Object.fromEntries(VARIABLES_DU_NIVEAU[niveau].map((v, j) => [v, final.r.poids[j]!])) as Record<VariableDeNote, number>,
 		methodeCosinus: retenue.methode,
@@ -490,7 +517,7 @@ function apprendreNiveau(
 		paires: exemplesDe(jeu.messages, niveau, retenue).length,
 		messages: notesFinales.length,
 		sessions: new Set(notesFinales.map((m) => m.session).filter((s) => s !== SESSION_MANUELLE)).size,
-		mesures: resumer(medianes, pirePrecision),
+		mesures: resumer(medianes, pirePrecision, pireGainLogLoss),
 		refus,
 	};
 	return {

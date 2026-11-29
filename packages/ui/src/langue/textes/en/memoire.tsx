@@ -213,7 +213,7 @@ export const memoire: Forme<typeof fr> = {
 	},
 	entrainer: {
 		niveaux: { complets: 'Full', sens: 'Semantic only' },
-		etats: { accepte: 'Accepted', coupe: 'Injection stopped', refuse: 'Rejected', depart: 'Default', non_appris: 'Not trained' },
+		etats: { accepte: 'Accepted', calibre: 'Calibrated', coupe: 'Injection stopped', refuse: 'Rejected', depart: 'Default', non_appris: 'Not trained' },
 		nomsDesNiveaux: (noms) => LISTE.format(noms),
 		pourcent: (part) => `${Math.round(part * 100)}%`,
 		dateEtHeure: (ms) => `${DATE.format(ms)} at ${HEURE.format(ms)}`,
@@ -239,17 +239,18 @@ export const memoire: Forme<typeof fr> = {
 		avancement: {
 			titre: 'Toward real results',
 			explicationSansApprentissage:
-				'Real results (accurate percentages, and Mnemo injecting on its own) come once enough notes, sessions and "Nothing useful here" messages are judged. Progress is known after the first training.',
-			explication: (seuil, parNiveau) =>
-				`Real results (accurate percentages, and Mnemo injecting on its own) come once all three volumes are reached, then precision. Progress is that of the volume furthest behind: that is the one holding things up. Measured at the last training, at a ${seuil} threshold.${parNiveau.length > 0 ? ` ${parNiveau.join(', ')}.` : ''}`,
+				'Real results start with accurate percentages: they come once enough notes (some of them useful), sessions and "Nothing useful here" messages are judged. Progress is known after the first training.',
+			explication: (parNiveau) =>
+				`Real results start with accurate percentages: they come once all four volumes are reached, then the calibration is checked. Progress is that of the volume furthest behind: that is the one holding things up. Measured at the last training.${parNiveau.length > 0 ? ` ${parNiveau.join(', ')}.` : ''}`,
 			partDuNiveau: (niveau, part) => `${niveau} ${part}`,
 			inchange: (depuis) => `unchanged since ${JOUR_MOIS.format(depuis)}`,
 			ecart: (points, depuis) => `${points > 0 ? '+' : '−'}${Math.abs(points)} pts since ${JOUR_MOIS.format(depuis)}`,
 			ecartTitre: (quand) => `Change since the training of ${quand}.`,
-			volumes: { injections: 'injectable notes', sessions: 'sessions', silences: '"Nothing useful here"' },
+			volumes: { paires: 'judgments', utiles: 'useful', sessions: 'sessions', silences: '"Nothing useful here"' },
 			sensDesVolumes: {
-				injections: (cible, seuil) => `Notes Mnemo would inject on its own, scored above ${seuil} (${cible} needed).`,
-				sessions: (cible) => `Sessions where Mnemo would inject at least one note (${cible} needed).`,
+				paires: (cible) => `Notes judged useful or not useful, one per message (${cible} needed).`,
+				utiles: (cible) => `Notes judged useful (${cible} needed).`,
+				sessions: (cible) => `Real sessions with judged messages (${cible} needed).`,
 				silences: (cible) => `Messages judged "Nothing useful here" (${cible} needed).`,
 			},
 			venusDeSessions: (fait, cible) => ` From ${compte(fait, 'session', 'sessions')}, ${cible} needed.`,
@@ -262,6 +263,22 @@ export const memoire: Forme<typeof fr> = {
 				</>
 			),
 			volumeAtteint: 'Volume reached',
+		},
+		injection: {
+			titre: 'Injection on its own',
+			etats: { attend_pourcents: 'Waiting', attend_preuve: 'Waiting', refusee: 'Rejected' },
+			attendPourcents: 'waits for accurate percentages',
+			frequence: (parCent) => (parCent < 1 ? 'less than once' : parCent <= 2.5 ? 'once or twice' : `about ${Math.round(parCent)} times`),
+			tropRare: (seuil, frequence) => `the score goes above ${seuil} ${frequence} per 100 messages: injection waits for a finer score, not more judgments`,
+			jamais: (seuil) => `no note goes above ${seuil}: injection waits for a finer score, not more judgments`,
+			impossible: (precision) => `a precision of ${precision} cannot be proven: lower it in Settings`,
+			preuve: (seuil, injections, erreurs, requises, messages) =>
+				`${compte(injections, 'note', 'notes')} above ${seuil}, ${erreurs === 0 ? 'none wrong' : `${nombre(erreurs)} wrong`}, ${nombre(requises)} needed: about ${compte(messages, 'more message', 'more messages')} to judge`,
+			paliers: ([premier, ...autres]) =>
+				[`${premier?.injections ?? 0} right with no error`, autres.map((p) => `${p.injections} with ${p.erreurs}`).join(', ')].filter((x) => x !== '').join(', or '),
+			paliersTitre: (precision, sessions, cible) =>
+				`Mnemo injects on its own once a precision of ${precision} is proven on the notes it would inject, over at least ${cible} sessions (${sessions} today).`,
+			niveau: (niveau, phrase) => `${niveau}: ${phrase}`,
 		},
 		tache: {
 			titre: 'Task in progress',
@@ -331,6 +348,7 @@ export const memoire: Forme<typeof fr> = {
 			garde: 'The model in place at the time was kept.',
 			toujoursRefuse: 'Still rejected: this model replaces the previous one, also without percentages, and orders the ranking.',
 			remplace: 'Its model replaced the one in place at the time.',
+			calibreSeulement: 'Its model replaced the one in place at the time: accurate percentages, no injection on its own yet.',
 			manque: 'What was missing:',
 			fiabilite: (jugements) => `Reliability table (${compte(jugements, 'judgment', 'judgments')})`,
 			note: 'Score',

@@ -282,7 +282,7 @@ export const reglages: Forme<typeof fr> = {
 			equilibre: 'A good balance.',
 		},
 		remarqueSeuil: {
-			sansEffet: 'No effect for now: the confidence score is not accepted yet (Memory › Train).',
+			sansEffet: 'No effect for now: Mnemo does not inject on its own yet, the confidence score is not accepted (Memory › Train).',
 			mesuree: (mesure, n) => `Score measured at ${mesure}%: retrain it to measure it at ${n}%.`,
 		},
 	},

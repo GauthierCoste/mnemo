@@ -95,6 +95,11 @@
 	min-width: 0;
 }
 
+/* Le second verdict, « Mnemo injecte seul », pas encore passé : grisé, sa raison écrite. */
+.injection .verdict {
+	color: var(--mu);
+}
+
 .nomNiveau {
 	min-width: 9.5rem;
 	font-weight: 600;

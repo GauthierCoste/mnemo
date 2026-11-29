@@ -132,6 +132,20 @@ describe('réapprentissage en fond : la règle de remplacement (D8)', () => {
 		const vide = { coefficients: { complets: { ...modeleNonAppris(), accepte: true }, sens: appris({ accepte: true }) } } as Pick<RapportDApprentissage, 'coefficients'>;
 		expect(remplacerAutomatiquement(vide, modeles('accepte', 'accepte'))).toBe(false);
 	});
+
+	it('deux verdicts : on ne perd jamais un niveau calibré non plus', () => {
+		const calibre = appris({ accepte: false, calibre: true, refusCalibration: [], refus: ['x'] });
+		const refuse = appris({ accepte: false, calibre: false, refusCalibration: ['x'], refus: ['x'] });
+		const de = (complets: ModeleDeNote, sens: ModeleDeNote) => ({ coefficients: { complets, sens } }) as Pick<RapportDApprentissage, 'coefficients'>;
+		// calibré remplace un calibré, un refusé ; jamais un accepté
+		expect(remplacerAutomatiquement(de(calibre, calibre), modeles('calibre', 'calibre'))).toBe(true);
+		expect(remplacerAutomatiquement(de(calibre, calibre), modeles('refuse', 'depart'))).toBe(true);
+		expect(remplacerAutomatiquement(de(calibre, calibre), modeles('accepte', 'calibre'))).toBe(false);
+		// refusé ne remplace pas un calibré
+		expect(remplacerAutomatiquement(de(refuse, calibre), modeles('calibre', 'refuse'))).toBe(false);
+		// accepté remplace un calibré
+		expect(remplacerAutomatiquement(de(appris({ accepte: true, calibre: true, refusCalibration: [] }), calibre), modeles('calibre', 'calibre'))).toBe(true);
+	});
 });
 
 describe('réapprentissage en fond : la vérification dans le service (ports factices)', () => {

@@ -13,17 +13,18 @@ import s from './Entrainer.module.css';
 type NiveauResultat = ResultatApprentissageVue['niveaux'][number];
 
 /**
- * Ce qu'est devenu le modèle d'alors. Un modèle refusé ne remplace jamais un accepté : refusé à tous les niveaux, il a remplacé
- * un modèle qui ne donnait pas de % non plus, et la note reste sans %.
+ * Ce qu'est devenu le modèle d'alors. Un modèle ne remplace jamais un modèle d'un verdict de plus : refusé à tous les niveaux,
+ * il a remplacé un modèle qui ne donnait pas de % non plus ; calibré seulement, un modèle qui n'injectait pas seul.
  */
 function phraseRemplacement(r: ResultatApprentissageVue, t: TextesEntrainer['resultat']): string {
 	if (!r.remplace) return t.garde;
-	if (r.niveaux.every((n) => !n.accepte)) return t.toujoursRefuse;
+	if (r.niveaux.every((n) => !n.accepte && !n.calibre)) return t.toujoursRefuse;
+	if (r.niveaux.every((n) => !n.accepte)) return t.calibreSeulement;
 	return t.remplace;
 }
 
-/** L'état du modèle appris pour ce niveau : accepté, refusé, ou rien d'appris (aucune fiche jugée pour ce niveau). */
-const etatDu = (n: NiveauResultat) => (n.accepte ? 'accepte' : n.paires === 0 ? 'non_appris' : 'refuse');
+/** L'état du modèle appris pour ce niveau : accepté, calibré, refusé, ou rien d'appris (aucune fiche jugée pour ce niveau). */
+const etatDu = (n: NiveauResultat) => (n.accepte ? 'accepte' : n.calibre ? 'calibre' : n.paires === 0 ? 'non_appris' : 'refuse');
 
 export function ResultatApprentissage(p: { resultat: ResultatApprentissageVue }): ReactNode {
 	const te = useTextes().memoire.entrainer;

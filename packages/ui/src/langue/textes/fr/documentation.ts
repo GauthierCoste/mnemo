@@ -58,7 +58,7 @@ export const documentation = {
 		titre: 'Rappel',
 		etapes: [
 			'Candidates : projet, fiches nommées, voisines des injections à la main.',
-			'Note : sens et signaux, puis modèle appris ; % si modèle accepté.',
+			'Note : sens et signaux, puis modèle appris ; % si modèle calibré ou accepté.',
 			'Décision : injectée entière, piste (titre, chemin, première phrase), ou rien.',
 		],
 		legende: 'Réglages › Mémoire › Rappel',

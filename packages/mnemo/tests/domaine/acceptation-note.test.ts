@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { accepter, bootstrapPrecision, criteresDePrecision, reglageDInjectionDe, grilleDesSeuils, penteDeCalibration, SESSION_MANUELLE, simulerInjections } from '../../src/domaine/acceptation-note.ts';
+import {
+	bootstrapPrecision,
+	criteresDePrecision,
+	examinerCalibration,
+	examinerInjection,
+	gainDeLogLoss,
+	grilleDesSeuils,
+	injectionsRequises,
+	mesurerCalibration,
+	paliersSequentiels,
+	penteDeCalibration,
+	plafondDAffichage,
+	reglageDInjectionDe,
+	SESSION_MANUELLE,
+	simulerInjections,
+} from '../../src/domaine/acceptation-note.ts';
+import { intervalleWilson } from '../../src/domaine/mesures-banc.ts';
 import type { CandidateNotee, MesuresDAcceptation, MessageNote } from '../../src/domaine/acceptation-note.ts';
 
 let numero = 0;
@@ -100,7 +116,7 @@ describe('penteDeCalibration', () => {
 	});
 });
 
-describe('accepter', () => {
+describe('les deux verdicts', () => {
 	const bonnes: MesuresDAcceptation = {
 		seuil: 0.9,
 		precisionExigee: 0.9,
@@ -125,37 +141,118 @@ describe('accepter', () => {
 		pente: 1.05,
 		ordonnee: 0.1,
 		ece: 0.2,
+		pairesJugees: 3400,
+		utiles: 146,
+		sessionsJugees: 31,
+		observeSurAnnonce: 1.02,
+		gainLogLoss: 0.09,
+		plafond: 0.4,
 	};
 
-	it('accepte quand tous les critères tiennent ; l’ECE n’en est plus un', () => {
-		expect(accepter(bonnes)).toEqual({ accepte: true, refus: [] });
+	it('les deux tiennent quand tous les critères tiennent ; l’ECE et le bootstrap n’en sont pas', () => {
+		expect(examinerCalibration(bonnes)).toEqual({ tenu: true, refus: [] });
+		expect(examinerInjection(bonnes)).toEqual({ tenu: true, refus: [] });
+		expect(examinerInjection({ ...bonnes, bootstrapP025: 0.1, ece: 0.9 }).tenu).toBe(true);
+	});
+
+	it('« les % sont justes » : volumes minimaux', () => {
+		expect(examinerCalibration({ ...bonnes, pairesJugees: 999 }).refus).toEqual(['999 paires jugées (au moins 1000)']);
+		expect(examinerCalibration({ ...bonnes, utiles: 99 }).refus).toEqual(['99 fiches utiles jugées (au moins 100)']);
+		expect(examinerCalibration({ ...bonnes, sessionsJugees: 9 }).refus).toEqual(['9 sessions réelles jugées (au moins 10)']);
+		expect(examinerCalibration({ ...bonnes, silences: 19 }).refus[0]).toMatch(/^pas assez de messages silence/u);
+		expect(examinerCalibration({ ...bonnes, sessionsSilence: 4 }).refus[0]).toMatch(/^pas assez de messages silence/u);
+	});
+
+	it('« les % sont justes » : pente, observé / annoncé (le décalage d’ensemble), gain de log-loss au pire découpage, plafond', () => {
+		for (const pente of [0.79, 1.26, null]) expect(examinerCalibration({ ...bonnes, pente }).tenu).toBe(false);
+		// une pente juste ne suffit pas : la note qui annonce le double de la réalité est refusée
+		expect(examinerCalibration({ ...bonnes, observeSurAnnonce: 0.58 }).refus).toEqual(['observé / annoncé 0.58 (entre 0.8 et 1.25)']);
+		expect(examinerCalibration({ ...bonnes, observeSurAnnonce: 1.26 }).tenu).toBe(false);
+		expect(examinerCalibration({ ...bonnes, observeSurAnnonce: 0.8 }).tenu).toBe(true);
+		expect(examinerCalibration(bonnes, -0.01).refus).toEqual(['gain de log-loss -1 % au pire découpage (au-dessus de 0 %)']);
+		expect(examinerCalibration(bonnes, 0).tenu).toBe(false);
+		expect(examinerCalibration({ ...bonnes, plafond: 0 }).refus).toEqual(["% vérifiés jusqu'à 0 % (au moins 10 %)"]);
+	});
+
+	it('« Mnemo injecte seul » : critère séquentiel au lieu de 25 injections fixes', () => {
+		const a80 = { ...bonnes, precisionExigee: 0.8 };
+		expect(examinerInjection({ ...a80, injections: 9, justes: 9 }).refus).toEqual([]);
+		expect(examinerInjection({ ...a80, injections: 8, justes: 8 }).refus).toEqual(['8 injections simulées dont 0 fausses (au moins 9 pour 0 fausses)']);
+		expect(examinerInjection({ ...a80, injections: 15, justes: 14 }).tenu).toBe(true);
+		expect(examinerInjection({ ...a80, injections: 14, justes: 13 }).refus).toEqual(['14 injections simulées dont 1 fausses (au moins 15 pour 1 fausses)']);
+		expect(examinerInjection({ ...a80, injections: 25, justes: 22, precisionPessimiste: 0.88 }).tenu).toBe(true);
+	});
+
+	it('« Mnemo injecte seul » : sessions, précision, silences servis, injections par message', () => {
+		expect(examinerInjection({ ...bonnes, sessions: 9 }).refus).toEqual(['9 sessions réelles servies (au moins 10)']);
+		expect(examinerInjection({ ...bonnes, precisionPessimiste: 0.89 }).tenu).toBe(false);
+		expect(examinerInjection({ ...bonnes, partSilencesAvecInjection: 0.06 }).tenu).toBe(false);
+		expect(examinerInjection({ ...bonnes, injectionsParMessage: 0.51 }).tenu).toBe(false);
+		// la pente est du verdict des %, plus de celui de l'injection
+		expect(examinerInjection({ ...bonnes, pente: 2 }).tenu).toBe(true);
 	});
 
 	it('suit la précision exigée des mesures', () => {
-		const juste = { ...bonnes, precisionPessimiste: 0.82, wilsonBassePessimiste: 0.75, bootstrapP025: 0.75 };
-		expect(accepter({ ...juste, precisionExigee: 0.8 }).accepte).toBe(true);
-		expect(accepter({ ...juste, precisionExigee: 0.9 }).refus.some((r) => r.startsWith('précision 82 %'))).toBe(true);
+		const juste = { ...bonnes, precisionPessimiste: 0.82 };
+		expect(examinerInjection({ ...juste, precisionExigee: 0.8 }).tenu).toBe(true);
+		expect(examinerInjection({ ...juste, precisionExigee: 0.9 }).refus.some((r: string) => r.startsWith('précision 82 %'))).toBe(true);
+	});
+});
+
+describe('critère séquentiel', () => {
+	it('à 80 % : 9 sans erreur, 15 avec une, 21 avec deux, 25 avec trois (borne basse de Wilson ≥ 70 %)', () => {
+		expect([0, 1, 2, 3].map((e) => injectionsRequises(e, 0.8))).toEqual([9, 15, 21, 25]);
+		expect(paliersSequentiels(0.8)).toEqual([
+			{ erreurs: 0, injections: 9 },
+			{ erreurs: 1, injections: 15 },
+			{ erreurs: 2, injections: 21 },
+			{ erreurs: 3, injections: 25 },
+		]);
+		// le plus petit : une de moins ne prouve pas
+		for (const [e, n] of [[0, 9], [1, 15], [2, 21], [3, 25]] as const) {
+			expect(intervalleWilson(n - e, n).basse).toBeGreaterThanOrEqual(0.7);
+			expect(intervalleWilson(n - 1 - e, n - 1).basse).toBeLessThan(0.7);
+		}
 	});
 
-	it('refuse sous 25 injections ou 10 sessions réelles', () => {
-		expect(accepter({ ...bonnes, injections: 24 }).refus).toEqual(['24 injections simulées (au moins 25)']);
-		expect(accepter({ ...bonnes, sessions: 9 }).refus).toEqual(['9 sessions réelles servies (au moins 10)']);
+	it('plus exigeant à 90 % ; impossible à 110 %', () => {
+		expect(injectionsRequises(0, 0.9)).toBe(16);
+		expect(injectionsRequises(0, 1.1)).toBeNull();
+	});
+});
+
+describe('calibration hors pli', () => {
+	const tranche = (de: number, paires: number, pMoyen: number, frequence: number) => ({ de, a: de + 0.1, paires, pMoyen, frequence });
+
+	it('plafond : la plus haute tranche peuplée et compatible, toutes celles d’avant l’étant aussi', () => {
+		const table = [tranche(0, 3000, 0.03, 0.031), tranche(0.1, 130, 0.14, 0.15), tranche(0.2, 25, 0.25, 0.28), tranche(0.3, 13, 0.35, 0.3), tranche(0.4, 30, 0.45, 0.45)];
+		expect(plafondDAffichage(table)).toBeCloseTo(0.3, 12);
+		// un observé hors de l'intervalle de Wilson arrête le plafond (dans les deux sens)
+		expect(plafondDAffichage([table[0]!, tranche(0.1, 130, 0.14, 0.3)])).toBeCloseTo(0.1, 12);
+		expect(plafondDAffichage([table[0]!, tranche(0.1, 130, 0.3, 0.14)])).toBeCloseTo(0.1, 12);
+		expect(plafondDAffichage([tranche(0, 10, 0.03, 0)])).toBe(0);
+		expect(plafondDAffichage(Array.from({ length: 10 }, (_, i) => tranche(i / 10, 50, i / 10 + 0.05, i / 10 + 0.05)))).toBeCloseTo(1, 12);
 	});
 
-	it('refuse sur chacun des autres critères', () => {
-		expect(accepter({ ...bonnes, precisionPessimiste: 0.89 }).accepte).toBe(false);
-		expect(accepter({ ...bonnes, wilsonBassePessimiste: 0.79 }).accepte).toBe(false);
-		expect(accepter({ ...bonnes, bootstrapP025: 0.79 }).accepte).toBe(false);
-		expect(accepter({ ...bonnes, bootstrapP025: null }).accepte).toBe(false);
-		expect(accepter({ ...bonnes, pente: 0.79 }).accepte).toBe(false);
-		expect(accepter({ ...bonnes, pente: 1.26 }).accepte).toBe(false);
-		expect(accepter({ ...bonnes, partSilencesAvecInjection: 0.06 }).accepte).toBe(false);
-		expect(accepter({ ...bonnes, injectionsParMessage: 0.51 }).accepte).toBe(false);
+	it('observé / annoncé, gain de log-loss, volumes : sur toutes les paires jugées, sessions réelles seulement', () => {
+		const messages = [
+			m('a', [c(0.5, 'pertinente'), c(0.5, 'non_pertinente'), c(0.2, 'non_jugee')]),
+			m('b', [c(0.25, 'non_pertinente'), c(0.25, 'non_pertinente')]),
+			m(SESSION_MANUELLE, [c(0.5, 'pertinente')]),
+		];
+		const r = mesurerCalibration(messages);
+		expect(r).toMatchObject({ pairesJugees: 5, utiles: 2, sessionsJugees: 2 });
+		expect(r.observeSurAnnonce).toBeCloseTo(2 / 2);
+		expect(r.gainLogLoss!).toBeGreaterThan(0);
+		// une note qui annonce le double : observé / annoncé 0,5
+		expect(mesurerCalibration([m('a', [c(0.4, 'pertinente'), c(0.4, 'non_pertinente'), c(0.4, 'non_pertinente'), c(0.4, 'non_pertinente'), c(0.4, 'non_pertinente')])]).observeSurAnnonce).toBeCloseTo(0.5);
 	});
 
-	it('refuse sans assez de messages silence', () => {
-		expect(accepter({ ...bonnes, silences: 19 }).refus[0]).toMatch(/^pas assez de messages silence/u);
-		expect(accepter({ ...bonnes, sessionsSilence: 4 }).refus[0]).toMatch(/^pas assez de messages silence/u);
+	it('gain de log-loss : nul pour le taux de base, négatif pour une note qui fait pire ; null sans les deux jugements', () => {
+		const base = [0.2, 0.2, 0.2, 0.2, 0.2].map((p, i) => ({ p, pertinente: i === 0 }));
+		expect(gainDeLogLoss(base)).toBeCloseTo(0, 12);
+		expect(gainDeLogLoss(base.map((x) => ({ ...x, p: x.pertinente ? 0.01 : 0.6 })))!).toBeLessThan(0);
+		expect(gainDeLogLoss([{ p: 0.5, pertinente: true }])).toBeNull();
 	});
 });
 
@@ -165,9 +262,9 @@ describe('le seuil où la note se mesure', () => {
 		expect(reglageDInjectionDe({ seuilInjection: 100, injectionsParMessage: 2, seuilPiste: 95, pistesParMessage: 3 })).toMatchObject({ seuil: 0.9, seuilPiste: 0.9 });
 	});
 
-	it('critères de précision : déduits de la précision exigée (Wilson et bootstrap 10 points dessous, pire découpage 5)', () => {
-		expect(criteresDePrecision(0.9)).toEqual({ precisionMin: 0.9, wilsonBasseMin: 0.8, bootstrapMin: 0.8, pirePrecisionMin: 0.85 });
-		expect(criteresDePrecision(0.8)).toEqual({ precisionMin: 0.8, wilsonBasseMin: 0.7, bootstrapMin: 0.7, pirePrecisionMin: 0.75 });
+	it('critères de précision : déduits de la précision exigée (Wilson 10 points dessous, pire découpage 5)', () => {
+		expect(criteresDePrecision(0.9)).toEqual({ precisionMin: 0.9, wilsonBasseMin: 0.8, pirePrecisionMin: 0.85 });
+		expect(criteresDePrecision(0.8)).toEqual({ precisionMin: 0.8, wilsonBasseMin: 0.7, pirePrecisionMin: 0.75 });
 	});
 
 	it('précision exigée : réglage de l’entraînement (en %), 80 % par défaut ; garde de l’a priori jamais au-dessus du seuil', () => {

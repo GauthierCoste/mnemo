@@ -168,7 +168,7 @@ export const sessions: Forme<typeof fr> = {
 			sansNote:
 				'Order only: no score learned and validated on judgments for the installed models (starter score to train, not learned yet, rejected, or models changed since). Order follows semantics and words; no %, and no injection by Mnemo.',
 		},
-		repos: { coupee: 'injection off', calibre: 'calibrated', ordreSeul: 'order only' },
+		repos: { coupee: 'injection off', calibre: 'calibrated', sansInjection: 'calibrated, no injection', ordreSeul: 'order only' },
 		mode: {
 			auto: 'auto',
 			autoNote: (note) => `auto ${note}`,
@@ -204,6 +204,9 @@ export const sessions: Forme<typeof fr> = {
 		classee: 'Ranked for this message',
 		enPiste: ' – sent as a lead into the session (title and summary)',
 		noteBulle: (note) => `${note}: chance the note is useful for this message (score learned on judgments)`,
+		plusDe: (plafond) => `>\u00a0${plafond}`,
+		plusDeResume: (plafond) => `more than ${plafond}`,
+		plusDeBulle: (plafond) => `More than ${plafond}: chance the note is useful for this message; percentages are only checked up to ${plafond} (score learned on judgments)`,
 		rangBulle: (rang) => `Rank ${rang}: order only, no calibrated score`,
 		rang: (rang) => `rank ${rang}`,
 		separe: ' – ',

@@ -3,7 +3,8 @@
  * la mémoire (`dep.note`, sinon le module du dépôt), puis la note de chaque ligne et l'ordre qu'elle donne. Le hook, l'affinage
  * et l'outil `contexte` l'appliquent tous trois : un même message donne la même note partout.
  *
- * - Modèle accepté : `p` (un % calibré) sur chaque ligne qu'il note, classement `calibree`.
+ * - Modèle accepté ou calibré : `p` (un % calibré) sur chaque ligne qu'il note, avec son plafond d'affichage (`plafond`) et,
+ *   d'un modèle calibré qui n'injecte pas seul, `sansInjection` ; classement `calibree`.
  * - Modèle appris mais refusé (ou appris pour d'autres GGUF), ou de départ : sa note ordonne et choisit les pistes, `p` reste
  *   null (aucun % calibré) ; elle est gardée à part (`pNonCalibree`, avec `depart` pour un modèle de départ), pour être montrée
  *   en gris.
@@ -14,7 +15,7 @@ import { echelleDesSignaux, modeleNonAppris } from '../domaine/modele-de-note.ts
 import type { RequeteDeNote } from '../domaine/modele-de-note.ts';
 import { REGLAGES_PAR_DEFAUT } from '../domaine/reglages.ts';
 import type { Reglages } from '../domaine/reglages.ts';
-import { classementCalibre, modelesDeNote, noteApprise, noterLaCandidate, ordonnerParNote, pCalibre } from '../domaine/note-de-confiance.ts';
+import { classementCalibre, modelesDeNote, noteApprise, noteDInjection, noterLaCandidate, ordonnerParNote, pCalibre } from '../domaine/note-de-confiance.ts';
 import type { ModelesDeNote, NoteDeLaCandidate } from '../domaine/note-de-confiance.ts';
 import type { LigneDeClassement } from './classement-du-message.ts';
 import type { Dependances } from './ports.ts';
@@ -64,15 +65,24 @@ export type ClassementNote = { lignes: LigneDeClassement[]; notes: ReadonlyMap<s
  * d'une note calibrée (modèle accepté, a priori lu s'il pèse) ; null sinon. `aprioriConnu` : l'a priori des gestes a été lu.
  */
 export function noterLeClassement(lignes: readonly LigneDeClassement[], modeles: ModelesDeNote, options: { aprioriConnu: boolean }): ClassementNote {
-	const sansNote = (): ClassementNote => ({ lignes: lignes.map(({ pSansApriori: _p, pNonCalibree: _n, depart: _d, ...l }) => ({ ...l, p: null })), notes: new Map(), parNote: false, calibree: false });
+	const sansNote = (): ClassementNote => ({
+		lignes: lignes.map(({ pSansApriori: _p, pNonCalibree: _n, depart: _d, plafond: _f, sansInjection: _s, ...l }) => ({ ...l, p: null })),
+		notes: new Map(),
+		parNote: false,
+		calibree: false,
+	});
 	if (!noteApprise(modeles)) return sansNote();
 	const notes = new Map(lignes.map((l) => [l.chemin, noterLaCandidate(modeles, { ...l.signaux, logit: l.logit }, options)]));
 	if (![...notes.values()].some((n) => n !== null)) return { ...sansNote(), notes };
 	const rangees = ordonnerParNote(lignes, (l) => notes.get(l.chemin)?.p ?? null).map((l): LigneDeClassement => {
-		const { pSansApriori: _ancien, pNonCalibree: _ancienne, depart: _depart, ...reste } = l;
+		const { pSansApriori: _ancien, pNonCalibree: _ancienne, depart: _depart, plafond: _plafond, sansInjection: _sans, ...reste } = l;
 		const n = notes.get(l.chemin) ?? null;
 		const p = pCalibre(n);
-		if (p !== null) return { ...reste, p, pSansApriori: n!.pSansApriori };
+		if (p !== null) {
+			// un niveau coupé dont le relais injecte : la ligne peut encore faire injecter
+			const injecte = noteDInjection(n)?.injecte === true || n!.coupee === true;
+			return { ...reste, p, pSansApriori: n!.pSansApriori, ...(n!.plafond === undefined ? {} : { plafond: n!.plafond }), ...(injecte ? {} : { sansInjection: true as const }) };
+		}
 		return n === null ? { ...reste, p: null } : { ...reste, p: null, pNonCalibree: n.p, ...(n.depart === true ? { depart: true as const } : {}) };
 	});
 	return { lignes: rangees, notes, parNote: true, calibree: classementCalibre(notes.values()) };

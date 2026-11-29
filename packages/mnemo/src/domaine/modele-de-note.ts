@@ -138,8 +138,11 @@ export type MesuresDuModele = Pick<
 	| 'rappel'
 	| 'utilesAtteintes'
 	| 'rappel10'
-> & {
+> &
+	Partial<Pick<MesuresDAcceptation, 'justes' | 'pairesJugees' | 'utiles' | 'sessionsJugees' | 'observeSurAnnonce' | 'gainLogLoss' | 'plafond'>> & {
 	pirePrecision: number | null;
+	/** Le plus bas gain de log-loss d'un découpage ; absent d'un modèle appris avant les deux verdicts (29/11/2026), comme les mesures de calibration. */
+	pireGainLogLoss?: number | null;
 	/** Précision exigée à l'apprentissage (0 à 1) ; absente d'un modèle appris avant le 29/11/2026. */
 	precisionExigee?: number;
 	/** Sessions réelles d'où viennent les messages silence ; absent : modèle appris avant la 1.11.5. */
@@ -155,7 +158,20 @@ export type MesuresDuModele = Pick<
  */
 export type ModeleDeNote = {
 	origine?: 'depart';
+	/** Verdict « Mnemo injecte seul » (il exige « les % sont justes »). */
 	accepte: boolean;
+	/**
+	 * Verdict « les % sont justes » ; absent d'un modèle appris avant les deux verdicts (29/11/2026) : celui de `accepte` (un
+	 * accepté d'avant donnait ses %). Lire avec `estCalibre`.
+	 */
+	calibre?: boolean;
+	/**
+	 * Plafond d'affichage des % (0 à 1) : au-dessus, « plus de X % ». Absent d'un modèle d'avant : aucun plafond s'il est
+	 * calibré. Lire avec `plafondDu`.
+	 */
+	plafond?: number;
+	/** Critères manqués du verdict « les % sont justes » (vide : calibré) ; absent d'un modèle d'avant. Lire avec `refusDeCalibration`. */
+	refusCalibration?: string[];
 	biais: number;
 	poids: Partial<Record<VariableDeNote, number>>;
 	methodeCosinus: MethodeCosinus;
@@ -170,7 +186,7 @@ export type ModeleDeNote = {
 	messages: number;
 	sessions: number;
 	mesures: MesuresDuModele | null;
-	/** Critères manqués (vide si accepté). */
+	/** Critères manqués des deux verdicts, ceux des % d'abord (vide si accepté). */
 	refus: string[];
 };
 export type CoefficientsNote = Record<NiveauDeNote, ModeleDeNote>;
@@ -196,6 +212,21 @@ export const modeleNonAppris = (): ModeleDeNote => ({
 
 /** Le refus d'un modèle de départ : il n'a pas été appris sur la mémoire. */
 export const REFUS_DEPART = 'note de départ, à entraîner';
+/** Le refus « % justes » d'un modèle refusé appris avant les deux verdicts : son examen ne vérifiait pas la calibration. */
+export const REFUS_ANCIEN = 'appris avant les deux verdicts, à entraîner de nouveau';
+
+/** Le modèle passe-t-il « les % sont justes » ? Un modèle d'avant les deux verdicts : s'il était accepté. Jamais un modèle de départ. */
+export const estCalibre = (m: Pick<ModeleDeNote, 'accepte' | 'calibre' | 'origine'>): boolean => m.origine !== 'depart' && (m.calibre ?? m.accepte);
+
+/** Le plafond d'affichage des % (0 à 1) : 0 sans calibration ; un modèle calibré d'avant les deux verdicts n'en a pas (1). */
+export const plafondDu = (m: Pick<ModeleDeNote, 'accepte' | 'calibre' | 'origine' | 'plafond'>): number => (estCalibre(m) ? (m.plafond ?? 1) : 0);
+
+/** Les critères manqués du verdict « les % sont justes » (un modèle d'avant les deux verdicts : `REFUS_ANCIEN` s'il était refusé). */
+export function refusDeCalibration(m: Pick<ModeleDeNote, 'accepte' | 'calibre' | 'origine' | 'refusCalibration'>): string[] {
+	if (m.refusCalibration !== undefined) return m.refusCalibration;
+	if (m.origine === 'depart') return [REFUS_DEPART];
+	return estCalibre(m) ? [] : [REFUS_ANCIEN];
+}
 
 /**
  * Les coefficients en modèles de départ (D2, `--apprendre --module --depart`) : chaque modèle appris marqué `depart`, jamais
@@ -206,7 +237,7 @@ export function enModelesDeDepart(c: CoefficientsNote): CoefficientsNote {
 	const depart = (m: ModeleDeNote): ModeleDeNote =>
 		m.apprisLe === null || Object.keys(m.poids).length === 0
 			? m
-			: { origine: 'depart', ...m, accepte: false, gguf: { sens: null, reranker: null }, echelle: null, refus: [REFUS_DEPART] };
+			: { origine: 'depart', ...m, accepte: false, calibre: false, plafond: 0, refusCalibration: [REFUS_DEPART], gguf: { sens: null, reranker: null }, echelle: null, refus: [REFUS_DEPART] };
 	return { complets: depart(c.complets), sens: depart(c.sens) };
 }
 
@@ -271,7 +302,15 @@ function lireModele(niveau: NiveauDeNote, v: unknown): ModeleDeNote | null {
 	if (v['accepte'] && (v['apprisLe'] ?? null) === null) return null;
 	// un modèle de départ n'est jamais accepté
 	const origine = v['origine'];
-	if (origine !== undefined && (origine !== 'depart' || v['accepte'])) return null;
+	if (origine !== undefined && (origine !== 'depart' || v['accepte'] || v['calibre'] === true)) return null;
+	// les deux verdicts (absents d'un modèle d'avant le 29/11/2026) : accepté exige calibré ; calibré, aucun refus des % ; plafond de 0 à 1
+	const calibre = v['calibre'];
+	const refusCalibration = v['refusCalibration'];
+	const plafond = v['plafond'];
+	if (calibre !== undefined && (typeof calibre !== 'boolean' || (v['accepte'] && !calibre))) return null;
+	if (refusCalibration !== undefined && (!Array.isArray(refusCalibration) || !refusCalibration.every((r) => typeof r === 'string'))) return null;
+	if (typeof calibre === 'boolean' && Array.isArray(refusCalibration) && calibre !== (refusCalibration.length === 0)) return null;
+	if (plafond !== undefined && (!nombreFini(plafond) || plafond < 0 || plafond > 1)) return null;
 	const methode = v['methodeCosinus'];
 	const requete = v['requete'] ?? 'seule';
 	const { sens, reranker } = v['gguf'];
@@ -280,6 +319,9 @@ function lireModele(niveau: NiveauDeNote, v: unknown): ModeleDeNote | null {
 	return {
 		...(origine === 'depart' ? { origine } : {}),
 		accepte: v['accepte'],
+		...(typeof calibre === 'boolean' ? { calibre } : {}),
+		...(nombreFini(plafond) ? { plafond } : {}),
+		...(Array.isArray(refusCalibration) ? { refusCalibration: refusCalibration as string[] } : {}),
 		biais: v['biais'],
 		poids,
 		methodeCosinus: methode,

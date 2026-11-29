@@ -272,6 +272,10 @@ export type ClassementVue = {
 	servi: boolean;
 	rang: number;
 	p?: number | null;
+	/** Avec `p` : le modèle ne vérifie ses % que jusqu'à ce plafond (0 à 1) ; au-dessus, « plus de X % ». Absent : aucun plafond. */
+	plafond?: number;
+	/** Avec `p` : note d'un modèle calibré qui n'injecte pas seul (verdict « les % sont justes » sans « Mnemo injecte seul »). */
+	sansInjection?: true;
 	/** Classement non calibré : la note d'un modèle appris mais refusé, ou de départ (0 à 1), à montrer en gris ; jamais avec `p`. */
 	pNonCalibree?: number;
 	/** `pNonCalibree` vient d'un modèle de départ (livré avec Mnemo, pas encore entraîné sur la mémoire). */
@@ -1052,17 +1056,31 @@ export type DemandeValidationLot = { lignes: number[] };
 export type ReponseValidationLot = { id: string; fiche: string; commit: string; lignes: number[]; changements: string[] } & AvecAvertissements;
 export type ReponseRejetLot = { id: string };
 
-/** État d'un modèle de note : accepté (%, injection seule), coupé (accepté, injection automatique coupée), refusé ou de départ (ordre seul), jamais appris. */
-export type EtatNoteVue = 'accepte' | 'coupe' | 'refuse' | 'depart' | 'non_appris';
+/**
+ * État d'un modèle de note (deux verdicts) : accepté (% justes et Mnemo injecte seul), coupé (accepté, injection automatique
+ * coupée), calibré (% justes jusqu'à son plafond, sans injection), refusé ou de départ (ordre seul), jamais appris.
+ */
+export type EtatNoteVue = 'accepte' | 'coupe' | 'calibre' | 'refuse' | 'depart' | 'non_appris';
 /** Niveau d'un modèle de note : Complets (avec le reranker) ou Sens seul. */
 export type NiveauNoteVue = 'complets' | 'sens';
 /**
  * La note de confiance d'un niveau (page Entraîner) : `etat` ; `origine` (`appris` sur cette mémoire, `depart` : poids livrés
- * avec Mnemo, `non_appris`) ; `date` d'apprentissage (ISO ; null : jamais) ; `verdict` en une phrase ; `criteres` : les critères
- * manqués en clair ; `refus` : les mêmes, bruts (rapport).
+ * avec Mnemo, `non_appris`) ; `date` d'apprentissage (ISO ; null : jamais) ; `seuil` : le seuil d'injection où le modèle a été
+ * mesuré (0 à 1 ; null : pas mesuré) ; `plafond` : jusqu'où ses % sont vérifiés (0 à 1, au-dessus : « plus de X % » ; null : il
+ * ne donne pas de %) ; `verdict` en une phrase ; `criteres` : ce qui manque pour le verdict suivant (« les % sont justes », puis
+ * « Mnemo injecte seul »), en clair ; `refus` : tous les critères manqués, bruts (rapport).
  */
-/** `seuil` : le seuil d'injection où le modèle a été mesuré (0 à 1) ; null : pas mesuré. */
-export type NoteDuNiveauVue = { niveau: NiveauNoteVue; etat: EtatNoteVue; origine: 'appris' | 'depart' | 'non_appris'; date: string | null; seuil: number | null; verdict: string; criteres: string[]; refus: string[] };
+export type NoteDuNiveauVue = {
+	niveau: NiveauNoteVue;
+	etat: EtatNoteVue;
+	origine: 'appris' | 'depart' | 'non_appris';
+	date: string | null;
+	seuil: number | null;
+	plafond: number | null;
+	verdict: string;
+	criteres: string[];
+	refus: string[];
+};
 /**
  * Le banc des messages à juger : `messages` préparés (sautés exclus), `valides` (jugés : validés, silence ou toutes leurs fiches
  * jugées), `aJuger`, `aRelire` (propositions du juge en attente de relecture), `suretes` : pour chaque message à relire dont
@@ -1090,7 +1108,8 @@ export type ResultatApprentissageVue = {
 	remplace: boolean;
 	messages: number;
 	sessions: number;
-	niveaux: { niveau: NiveauNoteVue; accepte: boolean; verdict: string; criteres: string[]; refus: string[]; paires: number; fiabilite: TrancheFiabiliteVue[] }[];
+	/** Par niveau : `accepte` (« Mnemo injecte seul »), `calibre` (« les % sont justes »), `plafond` (0 à 1 ; 0 sans calibration). */
+	niveaux: { niveau: NiveauNoteVue; accepte: boolean; calibre: boolean; plafond: number; verdict: string; criteres: string[]; refus: string[]; paires: number; fiabilite: TrancheFiabiliteVue[] }[];
 };
 /**
  * État de l'entraînement de la note (`entrainement` GET, diffusé par `{ type: 'entrainement' }`) : `note` par niveau et `avant`
@@ -1098,10 +1117,13 @@ export type ResultatApprentissageVue = {
  * derniers, plus récents d'abord) ; `juge` (Claude Code trouvé, sinon la raison) ; `resultat` du dernier apprentissage ;
  * `derniereErreur` de la dernière tâche (absente si elle a réussi ou a été arrêtée).
  */
-/** Un volume vers les vrais résultats : `fait` sur `cible` ; les messages « Rien d'utile ici » disent aussi leurs sessions. */
-export type VolumeNoteVue = { nom: 'injections' | 'sessions' | 'silences'; fait: number; cible: number; sessions?: { fait: number; cible: number } };
 /**
- * Avancement vers les vrais résultats (des % justes, Mnemo qui injecte seul) ; null dans la vue : une note est acceptée.
+ * Un volume vers les vrais résultats (verdict « les % sont justes ») : fiches jugées (`paires`), jugées utiles, sessions jugées,
+ * messages « Rien d'utile ici » (qui disent aussi leurs sessions) ; `fait` sur `cible`.
+ */
+export type VolumeNoteVue = { nom: 'paires' | 'utiles' | 'sessions' | 'silences'; fait: number; cible: number; sessions?: { fait: number; cible: number } };
+/**
+ * Avancement vers les vrais résultats (des % justes) ; null dans la vue : une note donne ses % (calibrée, acceptée ou coupée).
  * `part` : celle du volume le plus en retard du niveau le plus avancé, de 0 à 1 (null : rien d'appris) ; `qualite` : volume
  * atteint, le critère de qualité qui manque ; `ecart` : en points depuis l'essai d'avant ; `seuil` : seuil mesuré (0 à 1).
  */
@@ -1114,9 +1136,37 @@ export type AvancementNoteVue = {
 	ecart: { points: number; depuis: string } | null;
 	seuil: number | null;
 };
+/**
+ * L'état vrai de l'injection automatique (verdict « Mnemo injecte seul ») : `attend_pourcents` (aucune note ne donne de % justes) ;
+ * `active` au-dessus de `seuil` ; `coupee` par le suivi ; `attend_preuve` : la note est calibrée, la précision au-dessus de
+ * `seuil` n'est pas prouvée (`injections` simulées dont `erreurs` fausses, il en faut `requises`, null : impossible ; `paliers`
+ * du critère séquentiel ; `sessions` servies ; `parCentMessages` : injections simulées pour 100 messages jugés ;
+ * `messagesEnPlus` : messages jugés de plus pour finir la preuve, null : aucune fiche au-dessus du seuil ; `noteTropRare` : il
+ * faut une note plus fine, pas plus de jugements) ; `refusee` : assez d'injections, un autre critère manque (`criteres`, en clair).
+ */
+export type InjectionNoteVue =
+	| { genre: 'attend_pourcents' }
+	| { genre: 'active'; niveau: NiveauNoteVue; seuil: number }
+	| { genre: 'coupee'; niveau: NiveauNoteVue }
+	| {
+			genre: 'attend_preuve';
+			niveau: NiveauNoteVue;
+			seuil: number;
+			precision: number;
+			injections: number;
+			erreurs: number;
+			requises: number | null;
+			paliers: { erreurs: number; injections: number }[];
+			sessions: { fait: number; cible: number };
+			parCentMessages: number;
+			messagesEnPlus: number | null;
+			noteTropRare: boolean;
+	  }
+	| { genre: 'refusee'; niveau: NiveauNoteVue; seuil: number; criteres: string[] };
 export type VueEntrainement = {
 	note: { niveaux: NoteDuNiveauVue[]; avant: boolean };
 	avancement: AvancementNoteVue | null;
+	injection: InjectionNoteVue;
 	banc: BancEntrainementVue;
 	tache: TacheEntrainementVue | null;
 	historique: LigneHistoriqueVue[];

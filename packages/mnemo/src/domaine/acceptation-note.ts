@@ -1,6 +1,12 @@
-// Acceptation d'une note de confiance (spec classement vivant § 4.3, critères revus après la contre-expertise du 25/11) :
-// injections et pistes simulées au banc, précision, borne de Wilson, bootstrap groupé par session, pente de calibration,
-// messages silence servis, injections par message, rappel. Pur.
+// Acceptation d'une note de confiance (spec classement vivant § 4.3, critères revus après la contre-expertise du 25/11, puis
+// en deux verdicts le 29/11/2026, spec « deux verdicts » lot 2) : injections et pistes simulées au banc, précision, critère
+// séquentiel de Wilson, bootstrap groupé par session (rapporté), calibration (pente, observé / annoncé, gain de log-loss,
+// plafond d'affichage), messages silence servis, injections par message, rappel. Pur.
+//
+// Deux verdicts :
+// - « les % sont justes » (`examinerCalibration`) : la note annonce ce qui arrive, sur toutes les paires jugées notées hors pli ;
+//   ses % s'affichent jusqu'au plafond (`plafondDAffichage`) ;
+// - « Mnemo injecte seul » (`examinerInjection`) : la précision des injections simulées au seuil réglé est prouvée.
 //
 // Règles de la simulation, comme au hook :
 // - les messages d'une session sont servis dans l'ordre ; une fiche injectée dans une session ne l'est plus ensuite (une fois
@@ -241,19 +247,87 @@ export function penteDeCalibration(messages: readonly MessageNote[]): { pente: n
 	return { pente: r.poids[0]!, ordonnee: r.biais };
 }
 
-/** Table de fiabilité et ECE (p ≥ 0,5) sur toutes les paires jugées : rapportées, pas un critère. */
+/** Table de fiabilité et ECE (p ≥ 0,5) sur toutes les paires jugées : rapportées (la table fixe aussi le plafond d'affichage). */
 export function calibration(messages: readonly MessageNote[]): { ece: number | null; fiabilite: TrancheFiabilite[] } {
 	const paires = pairesJugees(messages);
 	return { ece: eceDe(paires), fiabilite: tableDeFiabilite(paires) };
 }
 
+/** Une tranche de la table de fiabilité vérifie les % si elle a au moins tant de paires (`plafondDAffichage`). */
+export const PAIRES_PAR_TRANCHE = 20;
+
+/**
+ * Le plafond d'affichage des % (0 à 1) : la plus haute borne `a` d'une tranche de la table de fiabilité telle que toutes les
+ * tranches jusqu'à elle ont au moins `PAIRES_PAR_TRANCHE` paires et un observé compatible (l'intervalle de Wilson de la part
+ * d'utiles contient le p moyen annoncé). 0 : la première tranche ne vérifie rien ; 1 : toutes les tranches vérifient.
+ */
+export function plafondDAffichage(fiabilite: readonly TrancheFiabilite[], pairesMin = PAIRES_PAR_TRANCHE): number {
+	let plafond = 0;
+	for (const t of fiabilite) {
+		if (t.paires < pairesMin) break;
+		const w = intervalleWilson(Math.round(t.frequence * t.paires), t.paires);
+		if (t.pMoyen < w.basse || t.pMoyen > w.haute) break;
+		plafond = t.a;
+	}
+	return plafond;
+}
+
+const perteLog = (p: number, y: boolean): number => {
+	const q = Math.min(1 - 1e-12, Math.max(1e-12, p));
+	return y ? -Math.log(q) : -Math.log(1 - q);
+};
+
+/**
+ * Gain de log-loss sur le taux de base : 1 − perte de la note / perte de « toujours le taux de base des paires » (0 : la note
+ * n'apporte rien ; négatif : elle fait pire). Null sans les deux jugements.
+ */
+export function gainDeLogLoss(paires: readonly { p: number; pertinente: boolean }[]): number | null {
+	const utiles = paires.filter((x) => x.pertinente).length;
+	if (utiles === 0 || utiles === paires.length) return null;
+	const base = utiles / paires.length;
+	const note = paires.reduce((s, x) => s + perteLog(x.p, x.pertinente), 0);
+	const reference = paires.reduce((s, x) => s + perteLog(base, x.pertinente), 0);
+	return 1 - note / reference;
+}
+
+/**
+ * Mesures du verdict « les % sont justes » sur toutes les paires jugées (pile et hors pile) : volumes (paires, utiles, sessions
+ * réelles qui en ont), observé / annoncé (utiles constatées sur la somme des p annoncés), gain de log-loss, plafond d'affichage.
+ */
+export type MesuresDeCalibration = {
+	pairesJugees: number;
+	utiles: number;
+	sessionsJugees: number;
+	/** Null sans paire. */
+	observeSurAnnonce: number | null;
+	gainLogLoss: number | null;
+	plafond: number;
+};
+
+export function mesurerCalibration(messages: readonly MessageNote[]): MesuresDeCalibration {
+	const paires = pairesJugees(messages);
+	const utiles = paires.filter((x) => x.pertinente).length;
+	const annonce = paires.reduce((s, x) => s + x.p, 0);
+	const sessions = new Set(messages.filter((m) => estReelle(m.session) && m.candidates.some((c) => c.statut !== 'non_jugee')).map((m) => m.session));
+	return {
+		pairesJugees: paires.length,
+		utiles,
+		sessionsJugees: sessions.size,
+		observeSurAnnonce: annonce === 0 ? null : utiles / annonce,
+		gainLogLoss: gainDeLogLoss(paires),
+		plafond: plafondDAffichage(tableDeFiabilite(paires)),
+	};
+}
+
 /** Mesures d'acceptation d'une note : la simulation au seuil, le bootstrap, la calibration. */
-export type MesuresDAcceptation = MesuresDInjection & { bootstrapP025: number | null; pente: number | null; ordonnee: number | null; ece: number | null };
+export type MesuresDAcceptation = MesuresDInjection &
+	MesuresDeCalibration & { bootstrapP025: number | null; pente: number | null; ordonnee: number | null; ece: number | null };
 
 export function mesurerAcceptation(messages: readonly MessageNote[], r: ReglageDInjection = REGLAGE_PAR_DEFAUT): MesuresDAcceptation {
 	const pente = penteDeCalibration(messages);
 	return {
 		...simulerInjections(messages, r),
+		...mesurerCalibration(messages),
 		bootstrapP025: bootstrapPrecision(messages, r),
 		pente: pente?.pente ?? null,
 		ordonnee: pente?.ordonnee ?? null,
@@ -262,16 +336,32 @@ export function mesurerAcceptation(messages: readonly MessageNote[], r: ReglageD
 }
 
 /**
- * Critères d'acceptation (spec § 4.3, revus le 25/11). Les critères de précision se déduisent de la précision exigée, réglée
- * par l'utilisateur (`criteresDePrecision`, décision du 29/11/2026).
+ * Critères des deux verdicts (spec § 4.3, revus le 25/11 puis le 29/11/2026, étude « acceptation de la note »). Les critères de
+ * précision se déduisent de la précision exigée, réglée par l'utilisateur (`criteresDePrecision`).
+ *
+ * « Les % sont justes » : volumes minimaux (au moins 100 fiches utiles et 1 000 paires jugées : la pente et l'ordonnée d'une
+ * calibration ne se vérifient pas à moins d'une centaine d'événements ; 10 sessions réelles, 20 messages « Rien d'utile ici »
+ * de 5 sessions : la note doit aussi se taire là où rien ne sert), pente et observé / annoncé de 0,8 à 1,25 (l'ordonnée est
+ * vérifiée, pas seulement la pente), gain de log-loss positif à chaque découpage, % vérifiés au moins jusqu'à 10 %.
+ *
+ * « Mnemo injecte seul » : critère séquentiel (`injectionsRequises`), sessions servies, précision, silences servis, injections
+ * par message, pire découpage. Le bootstrap par session est rapporté, pas exigé : sans erreur il vaut toujours 100 % (il ne
+ * prouve rien), et les sessions servies (au moins 10) et le pire découpage couvrent déjà la dépendance entre messages d'une
+ * même session ; l'exiger en plus redemanderait en fait un nombre fixe d'injections, ce que le critère séquentiel retire.
  */
 export const CRITERES = {
-	injectionsMin: 25,
-	sessionsMin: 10,
-	penteMin: 0.8,
-	penteMax: 1.25,
+	pairesMin: 1000,
+	utilesMin: 100,
+	sessionsJugeesMin: 10,
 	silencesMin: 20,
 	sessionsSilenceMin: 5,
+	penteMin: 0.8,
+	penteMax: 1.25,
+	observeSurAnnonceMin: 0.8,
+	observeSurAnnonceMax: 1.25,
+	gainLogLossMin: 0,
+	plafondMin: 0.1,
+	sessionsMin: 10,
 	partSilencesMax: 0.05,
 	injectionsParMessageMax: 0.5,
 } as const;
@@ -281,34 +371,80 @@ const centieme = (x: number) => Math.round(x * 100) / 100;
 
 /**
  * Les critères de précision pour la précision exigée `precision` (0 à 1) : précision pessimiste ≥ `precision`, borne basse de
- * Wilson et 2,5e centile du bootstrap ≥ `precision` − 10 points, pire découpage des sessions ≥ `precision` − 5 points
- * (à 80 % : 80, 70, 70 et 75 %).
+ * Wilson (critère séquentiel) ≥ `precision` − 10 points, pire découpage des sessions ≥ `precision` − 5 points (à 80 % : 80, 70
+ * et 75 %).
  */
-export function criteresDePrecision(precision: number): Record<'precisionMin' | 'wilsonBasseMin' | 'bootstrapMin' | 'pirePrecisionMin', number> {
-	return { precisionMin: centieme(precision), wilsonBasseMin: centieme(precision - 0.1), bootstrapMin: centieme(precision - 0.1), pirePrecisionMin: centieme(precision - 0.05) };
+export function criteresDePrecision(precision: number): Record<'precisionMin' | 'wilsonBasseMin' | 'pirePrecisionMin', number> {
+	return { precisionMin: centieme(precision), wilsonBasseMin: centieme(precision - 0.1), pirePrecisionMin: centieme(precision - 0.05) };
 }
 
-/** Le modèle est-il accepté ? `refus` : chaque critère manqué, en clair (aucun texte de fiche). */
-export function accepter(m: MesuresDAcceptation): { accepte: boolean; refus: string[] } {
-	const c = { ...CRITERES, ...criteresDePrecision(m.precisionExigee) };
+/** Au-delà, aucune preuve n'est cherchée (une précision exigée de 100 % ou plus ne se prouve jamais). */
+const INJECTIONS_MAX = 10_000;
+
+/**
+ * Critère séquentiel : le plus petit nombre d'injections n tel que, avec `erreurs` fausses, la borne basse de Wilson de
+ * (n − erreurs) / n atteigne la précision exigée moins 10 points (`wilsonBasseMin`) ; null s'il n'y en a pas. À 80 % : 9 sans
+ * erreur, 15 avec une, 21 avec deux, 25 avec trois. On regarde la preuve après chaque injection et on s'arrête dès qu'elle
+ * suffit, au lieu d'attendre un nombre fixe.
+ */
+export function injectionsRequises(erreurs: number, precision: number): number | null {
+	const cible = criteresDePrecision(precision).wilsonBasseMin;
+	if (cible >= 1) return null;
+	for (let n = Math.max(1, erreurs + 1); n <= INJECTIONS_MAX; n++) if (intervalleWilson(n - erreurs, n).basse >= cible) return n;
+	return null;
+}
+
+/** Les premiers paliers du critère séquentiel : pour 0 à `nombre` − 1 erreurs, les injections requises. */
+export function paliersSequentiels(precision: number, nombre = 4): { erreurs: number; injections: number }[] {
+	return Array.from({ length: nombre }, (_, erreurs) => ({ erreurs, injections: injectionsRequises(erreurs, precision) })).filter(
+		(x): x is { erreurs: number; injections: number } => x.injections !== null,
+	);
+}
+
+/** Un verdict : tenu ou non, et chaque critère manqué, en clair (aucun texte de fiche). */
+export type Verdict = { tenu: boolean; refus: string[] };
+
+/**
+ * Verdict « les % sont justes ». `pireGainLogLoss` : le plus bas gain d'un découpage des sessions (défaut : celui des mesures).
+ */
+export function examinerCalibration(m: MesuresDAcceptation, pireGainLogLoss: number | null = m.gainLogLoss): Verdict {
+	const c = CRITERES;
 	const refus: string[] = [];
-	if (m.injections < c.injectionsMin) refus.push(`${m.injections} injections simulées (au moins ${c.injectionsMin})`);
-	if (m.sessions < c.sessionsMin) refus.push(`${m.sessions} sessions réelles servies (au moins ${c.sessionsMin})`);
-	if (m.precisionPessimiste === null || m.precisionPessimiste < c.precisionMin) {
-		refus.push(`précision ${m.precisionPessimiste === null ? '-' : pc(m.precisionPessimiste)} (au moins ${pc(c.precisionMin)})`);
-	}
-	if (m.wilsonBassePessimiste < c.wilsonBasseMin) refus.push(`borne basse de Wilson ${pc(m.wilsonBassePessimiste)} (au moins ${pc(c.wilsonBasseMin)})`);
-	if (m.bootstrapP025 === null || m.bootstrapP025 < c.bootstrapMin) {
-		refus.push(`précision au 2,5e centile du bootstrap ${m.bootstrapP025 === null ? '-' : pc(m.bootstrapP025)} (au moins ${pc(c.bootstrapMin)})`);
+	if (m.pairesJugees < c.pairesMin) refus.push(`${m.pairesJugees} paires jugées (au moins ${c.pairesMin})`);
+	if (m.utiles < c.utilesMin) refus.push(`${m.utiles} fiches utiles jugées (au moins ${c.utilesMin})`);
+	if (m.sessionsJugees < c.sessionsJugeesMin) refus.push(`${m.sessionsJugees} sessions réelles jugées (au moins ${c.sessionsJugeesMin})`);
+	if (m.silences < c.silencesMin || m.sessionsSilence < c.sessionsSilenceMin) {
+		refus.push(`pas assez de messages silence : ${m.silences} de ${m.sessionsSilence} sessions réelles (au moins ${c.silencesMin} de ${c.sessionsSilenceMin})`);
 	}
 	if (m.pente === null || m.pente < c.penteMin || m.pente > c.penteMax) {
 		refus.push(`pente de calibration ${m.pente === null ? '-' : m.pente.toFixed(2)} (entre ${c.penteMin} et ${c.penteMax})`);
 	}
-	if (m.silences < c.silencesMin || m.sessionsSilence < c.sessionsSilenceMin) {
-		refus.push(`pas assez de messages silence : ${m.silences} de ${m.sessionsSilence} sessions réelles (au moins ${c.silencesMin} de ${c.sessionsSilenceMin})`);
-	} else if (m.partSilencesAvecInjection !== null && m.partSilencesAvecInjection > c.partSilencesMax) {
+	if (m.observeSurAnnonce === null || m.observeSurAnnonce < c.observeSurAnnonceMin || m.observeSurAnnonce > c.observeSurAnnonceMax) {
+		refus.push(`observé / annoncé ${m.observeSurAnnonce === null ? '-' : m.observeSurAnnonce.toFixed(2)} (entre ${c.observeSurAnnonceMin} et ${c.observeSurAnnonceMax})`);
+	}
+	if (pireGainLogLoss === null || pireGainLogLoss <= c.gainLogLossMin) {
+		refus.push(`gain de log-loss ${pireGainLogLoss === null ? '-' : pc(pireGainLogLoss)} au pire découpage (au-dessus de ${pc(c.gainLogLossMin)})`);
+	}
+	if (m.plafond < c.plafondMin) refus.push(`% vérifiés jusqu'à ${pc(m.plafond)} (au moins ${pc(c.plafondMin)})`);
+	return { tenu: refus.length === 0, refus };
+}
+
+/** Verdict « Mnemo injecte seul » (ses propres critères ; il exige aussi « les % sont justes », vérifié par l'appelant). */
+export function examinerInjection(m: MesuresDAcceptation): Verdict {
+	const c = { ...CRITERES, ...criteresDePrecision(m.precisionExigee) };
+	const refus: string[] = [];
+	const erreurs = m.injections - m.justes;
+	const requises = injectionsRequises(erreurs, m.precisionExigee);
+	if (requises === null || m.injections < requises) {
+		refus.push(`${m.injections} injections simulées dont ${erreurs} fausses (au moins ${requises ?? '-'} pour ${erreurs} fausses)`);
+	}
+	if (m.sessions < c.sessionsMin) refus.push(`${m.sessions} sessions réelles servies (au moins ${c.sessionsMin})`);
+	if (m.precisionPessimiste === null || m.precisionPessimiste < c.precisionMin) {
+		refus.push(`précision ${m.precisionPessimiste === null ? '-' : pc(m.precisionPessimiste)} (au moins ${pc(c.precisionMin)})`);
+	}
+	if (m.partSilencesAvecInjection !== null && m.partSilencesAvecInjection > c.partSilencesMax) {
 		refus.push(`${pc(m.partSilencesAvecInjection)} des messages silence servis (au plus ${pc(c.partSilencesMax)})`);
 	}
 	if (m.injectionsParMessage > c.injectionsParMessageMax) refus.push(`${m.injectionsParMessage.toFixed(2)} injection par message (au plus ${c.injectionsParMessageMax})`);
-	return { accepte: refus.length === 0, refus };
+	return { tenu: refus.length === 0, refus };
 }

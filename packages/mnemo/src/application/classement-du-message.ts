@@ -27,6 +27,10 @@ export type LigneDeClassement = {
 	note: number | null;
 	p: number | null;
 	pSansApriori?: number;
+	/** Avec `p` : plafond d'affichage du modèle qui le donne (0 à 1, au-dessus : « plus de X % ») ; absent : aucun. */
+	plafond?: number;
+	/** Avec `p` : note d'un modèle calibré qui n'injecte pas seul. */
+	sansInjection?: true;
 	/** La note d'un modèle appris mais refusé, quand `p` est null : montrée sans être un % calibré (jamais pour injecter). */
 	pNonCalibree?: number;
 	/** `pNonCalibree` vient d'un modèle de départ (livré avec Mnemo, pas appris sur la mémoire). */
@@ -184,7 +188,14 @@ export function classementDuJournal(classement: readonly LigneDeClassement[], ma
 		note: arrondi(l.note),
 		servi: l.deja === 'injectee',
 		rang: i + 1,
-		...(l.p === null ? {} : { p: arrondi(l.p), ...(l.pSansApriori === undefined ? {} : { pSansApriori: arrondi(l.pSansApriori) }) }),
+		...(l.p === null
+			? {}
+			: {
+					p: arrondi(l.p),
+					...(l.pSansApriori === undefined ? {} : { pSansApriori: arrondi(l.pSansApriori) }),
+					...(l.plafond === undefined ? {} : { plafond: l.plafond }),
+					...(l.sansInjection === true ? { sansInjection: true as const } : {}),
+				}),
 		...(l.p === null && l.pNonCalibree !== undefined ? { pNonCalibree: arrondi(l.pNonCalibree), ...(l.depart === true ? { depart: true as const } : {}) } : {}),
 		signaux: {
 			cosinus: arrondi(l.signaux.cosinus),

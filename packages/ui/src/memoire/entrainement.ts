@@ -4,7 +4,7 @@
  * et l'avancement. Les phrases sont dans la liste de textes (`t.memoire.entrainer`) ; le français par défaut pour un
  * appelant sans langue. Vocabulaire (spec, D9) : « note de confiance », « injecter ».
  */
-import type { AvancementNoteVue, EtatNoteVue, NiveauNoteVue, NoteDuNiveauVue, VueEntrainement } from '@mnemo/contrat';
+import type { AvancementNoteVue, EtatNoteVue, InjectionNoteVue, NiveauNoteVue, NoteDuNiveauVue, VueEntrainement } from '@mnemo/contrat';
 import { TEXTES, type Textes } from '../langue/textes.ts';
 
 export type TextesEntrainer = Textes['memoire']['entrainer'];
@@ -17,7 +17,15 @@ export const NOMBRE_A_PREPARER = 30;
 export const PREPARER_MAX = 200;
 
 export type TonEtat = 'succes' | 'avertissement' | 'neutre';
-export const TONS_ETATS_NOTE: Record<EtatNoteVue, TonEtat> = { accepte: 'succes', coupe: 'avertissement', refuse: 'avertissement', depart: 'neutre', non_appris: 'neutre' };
+/** Le vert est l'état final (Mnemo injecte seul) ; calibrée, la note attend encore son second verdict : gris. */
+export const TONS_ETATS_NOTE: Record<EtatNoteVue, TonEtat> = {
+	accepte: 'succes',
+	calibre: 'neutre',
+	coupe: 'avertissement',
+	refuse: 'avertissement',
+	depart: 'neutre',
+	non_appris: 'neutre',
+};
 
 /**
  * Le verdict du service (« Refusé : la note ordonne le classement, sans % ») sans ce qui précède le premier « : », que la
@@ -83,9 +91,6 @@ export function jugesDepuisApprentissage(v: Pick<VueEntrainement, 'banc' | 'hist
 	return t.jugesDepuisApprentissage(v.banc.nouveauxDepuisApprentissage);
 }
 
-/** Seuil d'injection dit quand le service n'en a pas mesuré. */
-const SEUIL_PAR_DEFAUT = 0.9;
-
 /**
  * Les textes du bandeau d'avancement (page Entraîner) : libellé et son explication, pourcentage (« — » sans apprentissage),
  * écart, puis les volumes (nom, fait, cible, infobulle) ou, volume atteint, le critère de qualité qui manque.
@@ -102,9 +107,8 @@ export function textesAvancement(
 	sansApprentissage: boolean;
 } {
 	const ta = t.avancement;
-	const seuil = t.pourcent(a.seuil ?? SEUIL_PAR_DEFAUT);
 	const parNiveau = a.parNiveau.length > 1 ? a.parNiveau.map((n) => ta.partDuNiveau(t.niveaux[n.niveau], t.pourcent(n.part))) : [];
-	const explication = a.part === null ? ta.explicationSansApprentissage : ta.explication(seuil, parNiveau);
+	const explication = a.part === null ? ta.explicationSansApprentissage : ta.explication(parNiveau);
 	const depuis = a.ecart === null ? NaN : Date.parse(a.ecart.depuis);
 	const ecart =
 		a.ecart === null
@@ -120,7 +124,7 @@ export function textesAvancement(
 					nom: ta.volumes[v.nom],
 					fait: v.fait,
 					cible: v.cible,
-					titre: ta.sensDesVolumes[v.nom](v.cible, seuil) + (v.sessions === undefined ? '' : ta.venusDeSessions(v.sessions.fait, v.sessions.cible)),
+					titre: ta.sensDesVolumes[v.nom](v.cible) + (v.sessions === undefined ? '' : ta.venusDeSessions(v.sessions.fait, v.sessions.cible)),
 				}));
 	return {
 		explication,
@@ -130,5 +134,38 @@ export function textesAvancement(
 		// `qualite` : la phrase entière, avec le critère du service quand il en donne un
 		qualite: a.part !== null && a.part >= 1 ? (a.qualite === null ? ta.volumeAtteintResteQualite : ta.qualite(a.qualite)) : null,
 		sansApprentissage: a.part === null,
+	};
+}
+
+/**
+ * La ligne du second verdict, « Mnemo injecte seul », sous la note (page Entraîner) : son état en un mot, sa phrase, et pour la
+ * preuve en cours ses paliers (critère séquentiel) avec leur infobulle. Null quand l'injection est active ou coupée : le
+ * verdict de la note le dit déjà.
+ */
+export function textesInjection(
+	i: InjectionNoteVue,
+	t: TextesEntrainer = FR,
+): { etat: string; ton: TonEtat; phrase: string; paliers: string | null; paliersTitre: string | null } | null {
+	const ti = t.injection;
+	if (i.genre === 'active' || i.genre === 'coupee') return null;
+	if (i.genre === 'attend_pourcents') return { etat: ti.etats.attend_pourcents, ton: 'neutre', phrase: ti.attendPourcents, paliers: null, paliersTitre: null };
+	const niveau = t.niveaux[i.niveau];
+	const seuil = t.pourcent(i.seuil);
+	if (i.genre === 'refusee') return { etat: ti.etats.refusee, ton: 'avertissement', phrase: ti.niveau(niveau, i.criteres.join(' ; ')), paliers: null, paliersTitre: null };
+	const precision = t.pourcent(i.precision);
+	const phrase =
+		i.requises === null
+			? ti.impossible(precision)
+			: i.injections === 0 || i.messagesEnPlus === null
+				? ti.jamais(seuil)
+				: i.noteTropRare
+					? ti.tropRare(seuil, ti.frequence(i.parCentMessages))
+					: ti.preuve(seuil, i.injections, i.erreurs, i.requises, i.messagesEnPlus);
+	return {
+		etat: ti.etats.attend_preuve,
+		ton: 'neutre',
+		phrase: ti.niveau(niveau, phrase),
+		paliers: i.requises === null ? null : ti.paliers(i.paliers),
+		paliersTitre: i.requises === null ? null : ti.paliersTitre(precision, i.sessions.fait, i.sessions.cible),
 	};
 }

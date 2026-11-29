@@ -609,14 +609,28 @@ A newer meaningful message makes it obsolete: it stops and writes nothing.
 [Benchmarks](#benchmarks)), turns the signals of a note into the probability that it is useful for this message. There
 is one model per level of the models: « Full », for the notes the reranker scored, and « Semantic only »,
 for the others. The coefficients are in `.mnemo/coefficients-note.json`, written by the learning and read again when it
-changes; without this file, Mnemo uses the starting score shipped with it. A model is **accepted** only if it passes
-strict criteria on your judgements (enough injections in enough real sessions, a high precision even at its pessimistic
-bound, a calibrated score, few injections on messages that need none), and only for the model files it was learned
-with. The precision required is a setting, `entrainement.precisionInjection` (80 % by default): the pessimistic
-precision must reach it, its Wilson bound and the 2.5th percentile of the bootstrap 10 points less, every split of the
-sessions 5 points less. Four cases:
+changes; without this file, Mnemo uses the starting score shipped with it. A learned model gets two verdicts, on your
+validated judgements, measured on sessions it did not learn from, and only for the model files it was learned with:
 
-- **Accepted**: the score is a calibrated percentage. It orders the ranking, chooses the leads and may inject a note.
+- **« The percentages are right »** (calibrated): enough judgements (1,000 judged notes, 100 of them useful, from 10 real
+  sessions, plus 20 « Nothing useful here » messages from 5 sessions); a calibration slope between 0.8 and 1.25; as
+  many useful notes as the score announces (observed / announced between 0.8 and 1.25); a score that predicts better
+  than the plain share of useful notes, at every split of the sessions. The percentages are checked up to a **ceiling**:
+  the highest band of the reliability table up to which every band has at least 20 judgements and agrees with what was
+  really useful. Above it, Mnemo says « more than 20 % » (« > 20 % » in the ranking).
+- **« Mnemo injects on its own »** (accepted), which needs the first one. The precision required is a setting,
+  `entrainement.precisionInjection` (80 % by default). The notes scored above the injection threshold must prove it:
+  with no wrong one, 9 are enough; with one wrong, 15; two, 21; three, 25 (at 80 %: the lower Wilson bound of the share
+  of useful ones reaches the precision required minus 10 points). Also: a precision of at least the one required, in at
+  least 10 real sessions, every split of the sessions at most 5 points below, an injection on at most 5 % of the messages
+  that need none, and at most 0.5 injection per message.
+
+Five cases:
+
+- **Accepted**: the score is a percentage, checked up to its ceiling. It orders the ranking, chooses the leads and may
+  inject a note.
+- **Calibrated**: the percentages are right, up to the ceiling, but Mnemo does not inject on its own yet. The score
+  orders the ranking and chooses the leads; the injection threshold has no effect.
 - **Learned but refused** (criteria not met, or other model files installed since): its score still orders the ranking
   and chooses the leads at each message, but nothing is injected by Mnemo: « order only ». Its score is
   shown in grey with the sign « about », « ≈ 42 % », never as a calibrated percentage.
@@ -785,8 +799,16 @@ validate them, and your gestures help it learn, never measure it.
 wait for your review. From top to bottom:
 
 - **The state of the score**, for each level (« Full », « Semantic only »; one line when both say the same): a word
-  (« Accepted », « Rejected », « Default »…), a sentence, where it comes from (« shipped with Mnemo » for the starting
-  score) and its date. The ⋯ menu holds « Go back to the previous model » (below).
+  (« Accepted », « Calibrated », « Rejected », « Default »…), a sentence (for a calibrated score, its ceiling), where it
+  comes from (« shipped with Mnemo » for the starting score) and its date. The ⋯ menu holds « Go back to the previous
+  model » (below).
+- **Injection on its own**, the second verdict, greyed until it is passed, with what it waits for: accurate
+  percentages first; then the proof (« 6 notes above 80 %, none wrong, 9 needed: about 75 more messages to judge », with
+  the steps « 9 right with no error, or 15 with 1, 21 with 2, 25 with 3 »). When the score goes above the threshold so
+  rarely that the proof would take more than 300 more judged messages, it says so: « injection waits for a finer score,
+  not more judgments ». Gone once Mnemo injects on its own (the state of the score says it).
+- **Toward real results**, while no level gives percentages: the progress of the first verdict, that of the volume
+  furthest behind (judgments, useful ones, sessions, « Nothing useful here »), then the calibration criterion missing.
 - **The task under way**, if any: its name, its progress (« 12 of 30 ») and « Stop ». Only one task runs at
   a time; the others wait, greyed, with the task as their reason.
 - **Three steps**, as numbered cards; the useful one is highlighted and carries the main button: « Prepare » when
@@ -846,9 +868,12 @@ history and of the dates of the learned models; « Go back to the previous model
 its validation; one judged in the terminal with `--juger`, which has no validation date, counts only if it was prepared
 after the last learning.
 
-**The verdict, in plain words.** « Accepté : les % sont justes et Mnemo injecte seul au-dessus de 90 % »; « Refusé : la
-note ordonne le classement, sans % », with each missed criterion in plain words (for example « trop peu de fiches
-au-dessus de 90 % : 2, il en faut 25 », « trop peu de messages « Rien d’utile ici » »). The last learning gives its date,
+**The verdict, in plain words.** « Accepté : les % sont justes et Mnemo injecte seul au-dessus de 80 % »; « Calibré :
+les % sont justes jusqu'à 20 %, au-delà « plus de 20 % » »; « Refusé : la note ordonne le classement, sans % », with each
+missed criterion of the next verdict in plain words (for example « trop peu de fiches jugées : 640 jugements, il en faut
+1000 », or for a calibrated score « trop peu de fiches que Mnemo injecterait (note au-dessus de 80 %) : 2 dont aucune
+fausse, il en faut 9 »). A model learned before the two verdicts stays as it was (accepted, or refused until the next
+learning). The last learning gives its date,
 the number of messages, whether its model replaced the one before, the state of each level and the table of
 reliability, folded (the predicted score against the share really useful).
 
@@ -876,11 +901,13 @@ aside, here or for good) as not useful; a note in the first 3 of a ranking witho
 weakly not useful (weight 0.3). Only the sessions where at least one gesture judges a note are read; a note injected
 by Mnemo is not a judgement (Mnemo chose it). Only what was shown can get a gesture: each of these pairs is weighed by
 the inverse of the share of the notes of its rank that get one (at most 5 times). These pairs only help the model
-learn; the acceptance is measured on your validated judgements alone. The new model replaces the current one when it
-keeps every level the current one has accepted: an accepted level is never lost, and a refused model only replaces a
-refused, starting or unlearned one. Each attempt writes its report and a line « Automatic » in the history.
+learn the order: once learned with them, the overall level of the score (its bias) is learned again on your validated
+judgements alone, so that gestures never make it announce more than what is useful; both verdicts are measured on your
+validated judgements alone. The new model replaces the current one when, at every level, it is worth at least as much
+(accepted, then calibrated, then the rest): an accepted or calibrated level is never lost, and a refused model only
+replaces a refused, starting or unlearned one. Each attempt writes its report and a line « Automatic » in the history.
 
-**From a session.** When the ranking of a session is in « order only » for want of an accepted score, the models menu of
+**From a session.** When the ranking of a session is in « order only » for want of a learned score with percentages, the models menu of
 the session (at the right of the title of the Context panel) offers « Train the confidence score », which opens Memory ›
 Train (not when the models are off).
 
@@ -1110,11 +1137,9 @@ Benchmarks measure Mnemo on fictitious corpora shipped with it (`packages/mnemo/
      never replace a judgement; they count once a message is validated on the Train page. Run it again to resume
      the messages left.
   3. `--apprendre [--module <path>]` learns one model per level (« Full » and « Semantic only ») on the judgements,
-     validated on sessions it did not learn from, and decides whether each one is accepted: at least 25 simulated
-     injections in at least 10 real sessions, a pessimistic precision of 90 % or more (80 % or more at its lower Wilson
-     bound and at the 2.5th percentile of a bootstrap by session), a calibration slope between 0.8 and 1.25, at least 20
-     judged messages that need nothing (from 5 sessions) with an injection on at most 5 % of them, and at most 0.5
-     injection per message. It records the result as « Train the score » does: the coefficients in
+     validated on sessions it did not learn from, and gives each one its two verdicts (see
+     [The confidence score](#injected-context)): « the percentages are right » (calibrated, with its ceiling) and
+     « Mnemo injects on its own » (accepted). The report also gives the bootstrap of the precision, for information. It records the result as « Train the score » does: the coefficients in
      `.mnemo/coefficients-note.json`, which the service reads again at once (a level with no judged pair keeps its
      current model; the current model is kept in `.mnemo/coefficients-note.avant.json`, for « Go back to the
      previous model »), its report in `.mnemo/apprentissage-note.txt` (and `.json`): the reason of each refusal, and what each

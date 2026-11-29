@@ -47,6 +47,21 @@ describe('vueServie : classement', () => {
 		expect(vue.mesure).toBe('ordre');
 	});
 
+	it('modèle calibré : `p` avec son plafond d’affichage et `sansInjection` ; jamais sans `p`', () => {
+		const vue = vueServie(
+			entree(
+				[
+					{ id: 'a.md', note: 0.8, servi: false, rang: 1, signaux, p: 0.62, plafond: 0.4, sansInjection: true },
+					{ id: 'b.md', note: 0.7, servi: false, rang: 2, signaux, p: null, plafond: 0.4, sansInjection: true },
+				],
+				{ calibree: true },
+			),
+		);
+		expect(vue.classement[0]).toMatchObject({ p: 0.62, plafond: 0.4, sansInjection: true });
+		expect(vue.classement[1]).not.toHaveProperty('plafond');
+		expect(vue.classement[1]).not.toHaveProperty('sansInjection');
+	});
+
 	it('champs du classement vivant : injectée par Mnemo, piste, raison, logit ; calibrée et mesure de l’entrée', () => {
 		const vue = vueServie(
 			entree(

@@ -26,14 +26,16 @@ import { aPrejuger, fusionnerPrejugements, prejuger } from './prejuger.ts';
 import type { Juge } from './prejuger.ts';
 import { avancementDes, volumesDe } from '../domaine/avancement-note.ts';
 import type { Volume } from '../domaine/avancement-note.ts';
-import { NIVEAUX_DE_NOTE } from '../domaine/modele-de-note.ts';
-import { CRITERES } from '../domaine/acceptation-note.ts';
+import { estCalibre, NIVEAUX_DE_NOTE, plafondDu } from '../domaine/modele-de-note.ts';
+import { CRITERES, SESSION_MANUELLE } from '../domaine/acceptation-note.ts';
+import { etatDeLInjection } from '../domaine/injection-attendue.ts';
+import type { EtatDeLInjection } from '../domaine/injection-attendue.ts';
 import type { ReglageDInjection } from '../domaine/acceptation-note.ts';
 import type { CoefficientsNote, EchelleDesSignaux, IdentiteDesModeles, ModeleDeNote, NiveauDeNote } from '../domaine/modele-de-note.ts';
-import { etatDuModele, garderLesNiveauxSansPaire } from '../domaine/note-de-confiance.ts';
+import { donneDesPourcents, etatDuModele, garderLesNiveauxSansPaire } from '../domaine/note-de-confiance.ts';
 import type { EtatDuModele, ModelesDeNote } from '../domaine/note-de-confiance.ts';
 import { requeteJointe } from '../domaine/requete-du-message.ts';
-import { criteresEnClair, seuilMesure, verdictEnClair } from '../domaine/verdict-note.ts';
+import { criteresEnClair, plafondDansLEtat, seuilMesure, verdictEnClair } from '../domaine/verdict-note.ts';
 import type { TrancheFiabilite } from '../domaine/mesures-banc.ts';
 
 // ——— Ports ———
@@ -101,23 +103,40 @@ export type OrigineApprentissage = 'manuel' | 'automatique';
 export type LigneHistorique = { date: string; origine: OrigineApprentissage; verdicts: Record<NiveauDeNote, EtatDuModele>; remplace: boolean; erreur?: string; avancement?: number };
 /** Les paires implicites des gestes, données ou calculées au début de la tâche (sous son exclusion, arrêtables). */
 export type ImplicitesDApprentissage = readonly Implicite[] | ((signal: AbortSignal) => Promise<readonly Implicite[]>);
-/** `seuil` : le seuil d'injection où le modèle a été mesuré (0 à 1) ; null : pas mesuré (note de départ, jamais apprise). */
-export type NoteDuNiveau = { niveau: NiveauDeNote; etat: EtatDuModele; origine: 'appris' | 'depart' | 'non_appris'; date: string | null; seuil: number | null; verdict: string; criteres: string[]; refus: string[] };
+/**
+ * `seuil` : le seuil d'injection où le modèle a été mesuré (0 à 1) ; null : pas mesuré (note de départ, jamais apprise).
+ * `plafond` : jusqu'où ses % sont vérifiés (0 à 1 ; au-dessus : « plus de X % ») ; null : il ne donne pas de %. `criteres` : ce
+ * qui manque pour le verdict suivant (« les % sont justes », puis « Mnemo injecte seul »), en clair.
+ */
+export type NoteDuNiveau = {
+	niveau: NiveauDeNote;
+	etat: EtatDuModele;
+	origine: 'appris' | 'depart' | 'non_appris';
+	date: string | null;
+	seuil: number | null;
+	plafond: number | null;
+	verdict: string;
+	criteres: string[];
+	refus: string[];
+};
 /** `nouveauxDepuisApprentissage` : messages jugés depuis le dernier apprentissage (`nouveauxDepuis`), tous sans apprentissage. */
 export type BancEntrainement = { messages: number; valides: number; aJuger: number; aRelire: number; suretes: number[]; seuilSures: number; aPrejuger: number; silences: number; sautes: number; paires: number; nouveauxDepuisApprentissage: number };
-/** `remplace` : le modèle de cet essai a remplacé le modèle d'alors (faux : l'ancien est gardé). */
+/**
+ * `remplace` : le modèle de cet essai a remplacé le modèle d'alors (faux : l'ancien est gardé). Par niveau, `accepte` (« Mnemo
+ * injecte seul »), `calibre` (« les % sont justes ») et `plafond` (0 à 1 ; 0 sans calibration).
+ */
 export type ResultatApprentissage = {
 	date: string;
 	remplace: boolean;
 	messages: number;
 	sessions: number;
-	niveaux: { niveau: NiveauDeNote; accepte: boolean; verdict: string; criteres: string[]; refus: string[]; paires: number; fiabilite: TrancheFiabilite[] }[];
+	niveaux: { niveau: NiveauDeNote; accepte: boolean; calibre: boolean; plafond: number; verdict: string; criteres: string[]; refus: string[]; paires: number; fiabilite: TrancheFiabilite[] }[];
 };
 /**
- * Avancement vers les premiers % (null : une note est acceptée, les % sont là). `part` : celle du niveau le plus avancé, de 0 à 1
- * (null : rien d'appris encore) ; `parNiveau` ; `volumes` du niveau le plus avancé (sans apprentissage : les messages « Rien
- * d'utile ici » jugés) ; `qualite` : volume atteint, le critère de qualité qui manque, en clair ; `ecart` : en points depuis
- * l'essai d'avant qui a mesuré un avancement.
+ * Avancement vers les premiers % (verdict « les % sont justes » ; null : une note donne ses %). `part` : celle du niveau le plus
+ * avancé, de 0 à 1 (null : rien d'appris encore) ; `parNiveau` ; `volumes` du niveau le plus avancé (sans apprentissage : ceux
+ * des jugements déjà donnés) ; `qualite` : volume atteint, le critère de qualité qui manque, en clair ; `ecart` : en points
+ * depuis l'essai d'avant qui a mesuré un avancement.
  */
 export type AvancementNote = {
 	part: number | null;
@@ -129,9 +148,12 @@ export type AvancementNote = {
 	/** Seuil d'injection où l'avancement a été mesuré (0 à 1) ; null : rien d'appris. */
 	seuil: number | null;
 };
+/** L'état vrai de l'injection automatique (verdict « Mnemo injecte seul ») : `domaine/injection-attendue.ts`. */
+export type EtatInjectionNote = EtatDeLInjection;
 export type EtatEntrainement = {
 	note: { niveaux: NoteDuNiveau[]; avant: boolean };
 	avancement: AvancementNote | null;
+	injection: EtatInjectionNote;
 	banc: BancEntrainement;
 	tache: TacheEntrainement | null;
 	historique: LigneHistorique[];
@@ -229,21 +251,46 @@ export function meilleurAvancement(rapport: Pick<RapportDApprentissage, 'niveaux
 }
 
 /**
- * L'avancement montré sur la page (`AvancementNote`) : aucun si une note est acceptée ; sans apprentissage, les messages « Rien
- * d'utile ici » déjà jugés (`silences`) ; sinon celui du dernier rapport, son critère de qualité manqué une fois le volume
- * atteint, et l'écart avec l'essai d'avant de l'historique qui a mesuré un avancement.
+ * Les volumes de « les % sont justes » d'après les jugements déjà donnés (avant tout apprentissage) : paires jugées utiles ou pas
+ * utiles, utiles, sessions réelles qui en ont, messages « Rien d'utile ici » et leurs sessions. Les messages sautés ne comptent pas.
+ */
+export function volumesDuBanc(cas: readonly CasContexte[]): Volume[] {
+	let paires = 0;
+	let utiles = 0;
+	let silences = 0;
+	const sessions = new Set<string>();
+	const sessionsSilence = new Set<string>();
+	for (const c of cas) {
+		if (c.saute === true || c.candidates === undefined || c.candidates.length === 0) continue;
+		const reelle = c.session !== undefined && c.session !== SESSION_MANUELLE;
+		const jugees = c.candidates.filter((x) => c.jugements?.[x.chemin] === 'pertinente' || c.jugements?.[x.chemin] === 'non_pertinente');
+		paires += jugees.length;
+		utiles += jugees.filter((x) => c.jugements?.[x.chemin] === 'pertinente').length;
+		if (jugees.length > 0 && reelle) sessions.add(c.session!);
+		if (c.silence) {
+			silences += 1;
+			if (reelle) sessionsSilence.add(c.session!);
+		}
+	}
+	return volumesDe({ pairesJugees: paires, utiles, sessionsJugees: sessions.size, silences, sessionsSilence: sessionsSilence.size });
+}
+
+/**
+ * L'avancement montré sur la page (`AvancementNote`) : aucun si une note donne ses % (calibrée, acceptée ou coupée) ; sans
+ * apprentissage, les volumes des jugements déjà donnés (`volumesDuBanc`) ; sinon celui du dernier rapport, son critère de qualité
+ * manqué une fois le volume atteint, et l'écart avec l'essai d'avant de l'historique qui a mesuré un avancement.
  */
 export function avancementDeLaNote(
 	niveaux: readonly NoteDuNiveau[],
 	dernier: DernierRapport | null,
 	resultat: ResultatApprentissage | null,
 	historique: readonly LigneHistorique[],
-	silences: number,
+	duBanc: readonly Volume[],
 ): AvancementNote | null {
-	if (niveaux.some((n) => n.etat === 'accepte' || n.etat === 'coupe')) return null;
+	if (niveaux.some((n) => donneDesPourcents(n.etat))) return null;
 	const meilleur = dernier === null ? null : meilleurAvancement(dernier.rapport);
 	if (dernier === null || meilleur === null) {
-		return { part: null, niveau: null, parNiveau: [], volumes: [{ nom: 'silences', fait: silences, cible: CRITERES.silencesMin }], qualite: null, ecart: null, seuil: null };
+		return { part: null, niveau: null, parNiveau: [], volumes: [...duBanc], qualite: null, ecart: null, seuil: null };
 	}
 	const mesures = dernier.rapport.niveaux.find((n) => n.niveau === meilleur.niveau)!.modele.mesures!;
 	const qualite = meilleur.part >= 1 ? (resultat?.niveaux.find((n) => n.niveau === meilleur.niveau)?.criteres[0] ?? null) : null;
@@ -435,7 +482,18 @@ export function creerEntrainement(p: PortsEntrainement): Entrainement {
 
 	const noteDuNiveau = (niveau: NiveauDeNote, m: ModelesDeNote): NoteDuNiveau => {
 		const { modele, etat } = m[niveau];
-		return { niveau, etat, origine: origineDu(modele, etat), date: modele.apprisLe, seuil: modele.mesures?.seuil ?? null, verdict: verdictEnClair(etat, seuilMesure(modele)), criteres: criteresEnClair(modele, etat), refus: [...modele.refus] };
+		const plafond = plafondDansLEtat(modele, etat);
+		return {
+			niveau,
+			etat,
+			origine: origineDu(modele, etat),
+			date: modele.apprisLe,
+			seuil: modele.mesures?.seuil ?? null,
+			plafond: donneDesPourcents(etat) ? plafond : null,
+			verdict: verdictEnClair(etat, seuilMesure(modele), plafond),
+			criteres: criteresEnClair(modele, etat),
+			refus: [...modele.refus],
+		};
 	};
 
 	const resultatDu = ({ rapport: r, remplace }: DernierRapport): ResultatApprentissage => ({
@@ -444,8 +502,19 @@ export function creerEntrainement(p: PortsEntrainement): Entrainement {
 		messages: r.messages,
 		sessions: r.sessions,
 		niveaux: r.niveaux.map((n) => {
-			const etat: EtatDuModele = n.modele.apprisLe === null || Object.keys(n.modele.poids).length === 0 ? 'non_appris' : n.modele.accepte ? 'accepte' : 'refuse';
-			return { niveau: n.niveau, accepte: n.modele.accepte, verdict: verdictEnClair(etat, seuilMesure(n.modele)), criteres: criteresEnClair(n.modele, etat), refus: [...n.modele.refus], paires: n.modele.paires, fiabilite: n.fiabilite };
+			const etat: EtatDuModele = n.modele.apprisLe === null || Object.keys(n.modele.poids).length === 0 ? 'non_appris' : n.modele.accepte ? 'accepte' : estCalibre(n.modele) ? 'calibre' : 'refuse';
+			const plafond = plafondDu(n.modele);
+			return {
+				niveau: n.niveau,
+				accepte: n.modele.accepte,
+				calibre: estCalibre(n.modele),
+				plafond,
+				verdict: verdictEnClair(etat, seuilMesure(n.modele), plafond),
+				criteres: criteresEnClair(n.modele, etat),
+				refus: [...n.modele.refus],
+				paires: n.modele.paires,
+				fiabilite: n.fiabilite,
+			};
 		}),
 	});
 
@@ -461,7 +530,8 @@ export function creerEntrainement(p: PortsEntrainement): Entrainement {
 			const resultat = rapport === null ? null : resultatDu(rapport);
 			return {
 				note: { niveaux, avant },
-				avancement: avancementDeLaNote(niveaux, rapport, resultat, historique, pr.silences),
+				avancement: avancementDeLaNote(niveaux, rapport, resultat, historique, volumesDuBanc(cas)),
+				injection: etatDeLInjection(NIVEAUX_DE_NOTE.map((n) => ({ niveau: n, etat: modeles[n].etat, modele: modeles[n].modele }))),
 				banc: {
 					messages: pr.messages,
 					valides: pr.messagesJuges,

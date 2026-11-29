@@ -340,7 +340,7 @@ describe('mode démo', () => {
 		const appris = recus.at(-1)!;
 		expect(appris.tache).toBeNull();
 		expect(appris.resultat).toMatchObject({ remplace: true, niveaux: [{ niveau: 'complets', accepte: false }, { niveau: 'sens', accepte: false }] });
-		expect(appris.resultat!.niveaux[0]!.criteres.join(' ')).toContain('il en faut 25');
+		expect(appris.resultat!.niveaux[0]!.criteres.join(' ')).toContain('il en faut 1000');
 		expect(appris.historique).toHaveLength(3);
 		expect(appris.historique[0]).toMatchObject({ origine: 'manuel', remplace: true });
 		expect(appris.banc.nouveauxDepuisApprentissage).toBe(0);
@@ -365,6 +365,19 @@ describe('mode démo', () => {
 		const { api } = creerClientDemo({ entrainement: 'sansjuge' });
 		expect((await api.lire<VueEntrainement>(ROUTES.entrainement)).juge.disponible).toBe(false);
 		await expect(api.envoyer(ROUTES.entrainementPrejuger)).rejects.toMatchObject({ statut: 409 });
+	});
+
+	it('entraînement : `&entrainement=calibre` (les % justes aux deux niveaux avec leur plafond, l’injection seule attend une note plus fine)', async () => {
+		const v = await creerClientDemo({ entrainement: 'calibre' }).api.lire<VueEntrainement>(ROUTES.entrainement);
+		expect(v.note.niveaux.map((n) => [n.etat, n.plafond])).toEqual([
+			['calibre', 0.2],
+			['calibre', 0.3],
+		]);
+		// les % sont là : plus d'avancement ; l'injection dit son état vrai
+		expect(v.avancement).toBeNull();
+		expect(v.injection).toMatchObject({ genre: 'attend_preuve', requises: 9, noteTropRare: true });
+		expect(v.resultat!.niveaux.every((n) => n.calibre && !n.accepte)).toBe(true);
+		expect(v.historique[0]!.verdicts).toEqual({ complets: 'calibre', sens: 'calibre' });
 	});
 
 	it('entraînement : les réponses à un message comme le service (relire les plus incertains d’abord, valider, rien d’utile ici, passer, annuler)', async () => {

@@ -5,7 +5,8 @@
  * lancent une tâche qui progresse (diffusée par `{ type: 'entrainement' }`), arrêtable ; apprendre finit sur un verdict
  * refusé crédible ; revenir échange les modèles ; message, annuler et « Accepter les sûres » tiennent le banc. Messages et
  * fiches fictifs. `&entrainement=vide` : rien de préparé, note de départ ; `sansjuge` : Claude Code introuvable ;
- * `volume` : volume atteint, la qualité décide (bandeau « Vers les vrais résultats » à 100 %, coche verte) ; `accepte` : le
+ * `volume` : volume atteint, la calibration décide (bandeau « Vers les vrais résultats » à 100 %, coche verte) ; `calibre` :
+ * les % justes aux deux niveaux (jusqu'à 20 et 30 %), l'injection seule attend une note plus fine ; `accepte` : le
  * dernier apprentissage accepté aux deux niveaux, modèle en service (verdicts en anglais quand l'interface l'est, pour les captures).
  */
 import {
@@ -13,6 +14,7 @@ import {
 	type AvancementNoteVue,
 	type CandidateAJugerVue,
 	type EtatNoteVue,
+	type InjectionNoteVue,
 	type JugementVue,
 	type LigneHistoriqueVue,
 	type MessageServeur,
@@ -29,7 +31,7 @@ import {
 import { ErreurApi } from './api.ts';
 
 /** Départs de `&entrainement=`. */
-export type DepartEntrainementDemo = 'vide' | 'sansjuge' | 'volume' | 'accepte';
+export type DepartEntrainementDemo = 'vide' | 'sansjuge' | 'volume' | 'calibre' | 'accepte';
 
 const JOUR = 86_400_000;
 /** Cadence des fausses tâches : un message préparé, un message pré-jugé, la durée d'un apprentissage. */
@@ -138,6 +140,7 @@ function journalRestant(): Cas[] {
 
 const VERDICTS: Record<EtatNoteVue, string> = {
 	accepte: 'Accepté : les % sont justes et Mnemo injecte seul au-dessus de 90 %',
+	calibre: 'Calibré : les % sont justes',
 	coupe: 'Accepté, mais injection automatique coupée : trop de fiches injectées par Mnemo ont été écartées',
 	refuse: 'Refusé : la note ordonne le classement, sans %',
 	depart: 'Note de départ, à entraîner : elle ordonne le classement, sans %',
@@ -150,18 +153,19 @@ const DEPART: NoteDuNiveauVue[] = (['complets', 'sens'] as const).map((niveau) =
 	origine: 'depart',
 	date: '2026-11-25T18:00:00.000Z',
 	seuil: null,
+	plafond: null,
 	verdict: VERDICTS.depart,
 	criteres: ['note de départ livrée avec Mnemo, pas encore entraînée sur les jugements'],
 	refus: ['note de départ, à entraîner'],
 }));
 
-/** Un apprentissage refusé, crédible pour un petit banc : trop peu de fiches au-dessus de 90 % et de messages silence. */
+/** Un apprentissage refusé, crédible pour un petit banc : trop peu de fiches jugées, d'utiles et de messages silence. */
 function apprentissageRefuse(date: string, messages: number, sessions: number, paires: number): { note: NoteDuNiveauVue[]; resultat: ResultatApprentissageVue } {
 	const complets = {
-		refus: ['2 injections simulées (au moins 25)', 'pas assez de messages silence : 1 de 1 sessions réelles (au moins 5 de 3)'],
-		criteres: ['trop peu de fiches que Mnemo injecterait (note au-dessus de 90 %) : 2, il en faut 25', "trop peu de messages « Rien d'utile ici » : 1 venu de 1 session, il en faut 5 venus de 3"],
+		refus: [`${paires} paires jugées (au moins 1000)`, 'pas assez de messages silence : 1 de 1 sessions réelles (au moins 20 de 5)'],
+		criteres: [`trop peu de fiches jugées : ${paires} jugements, il en faut 1000`, "trop peu de messages « Rien d'utile ici » : 1 venu de 1 session, il en faut 20 venus de 5"],
 	};
-	const sens = { refus: ['précision - (au moins 0.85)'], criteres: ['aucune fiche au-dessus de 90 % pour mesurer si les % sont justes'] };
+	const sens = { refus: [`${paires} paires jugées (au moins 1000)`], criteres: [`trop peu de fiches jugées : ${paires} jugements, il en faut 1000`] };
 	const fiabilite = (decalage: number) =>
 		[
 			[0, 0.2, 0.08, 0.05],
@@ -172,8 +176,8 @@ function apprentissageRefuse(date: string, messages: number, sessions: number, p
 		].map(([de, a, pMoyen, frequence], i) => ({ de: de!, a: a!, paires: Math.max(0, Math.round(paires * [0.34, 0.22, 0.18, 0.16, 0.1][i]!) - decalage), pMoyen: pMoyen!, frequence: frequence! }));
 	return {
 		note: [
-			{ niveau: 'complets', etat: 'refuse', origine: 'appris', date, seuil: 0.9, verdict: VERDICTS.refuse, ...complets },
-			{ niveau: 'sens', etat: 'refuse', origine: 'appris', date, seuil: 0.9, verdict: VERDICTS.refuse, ...sens },
+			{ niveau: 'complets', etat: 'refuse', origine: 'appris', date, seuil: 0.9, plafond: null, verdict: VERDICTS.refuse, ...complets },
+			{ niveau: 'sens', etat: 'refuse', origine: 'appris', date, seuil: 0.9, plafond: null, verdict: VERDICTS.refuse, ...sens },
 		],
 		resultat: {
 			date,
@@ -181,8 +185,8 @@ function apprentissageRefuse(date: string, messages: number, sessions: number, p
 			messages,
 			sessions,
 			niveaux: [
-				{ niveau: 'complets', accepte: false, verdict: VERDICTS.refuse, ...complets, paires, fiabilite: fiabilite(0) },
-				{ niveau: 'sens', accepte: false, verdict: VERDICTS.refuse, ...sens, paires, fiabilite: fiabilite(1) },
+				{ niveau: 'complets', accepte: false, calibre: false, plafond: 0, verdict: VERDICTS.refuse, ...complets, paires, fiabilite: fiabilite(0) },
+				{ niveau: 'sens', accepte: false, calibre: false, plafond: 0, verdict: VERDICTS.refuse, ...sens, paires, fiabilite: fiabilite(1) },
 			],
 		},
 	};
@@ -204,13 +208,71 @@ function apprentissageAccepte(date: string, anglais: boolean): { note: NoteDuNiv
 		].map(([de, a, pMoyen, frequence], i) => ({ de: de!, a: a!, paires: Math.round(paires * [0.31, 0.2, 0.14, 0.13, 0.22][i]!), pMoyen: pMoyen!, frequence: frequence! }));
 	const niveaux = (['complets', 'sens'] as const).map((niveau) => ({ niveau, paires: niveau === 'complets' ? 142 : 118 }));
 	return {
-		note: niveaux.map(({ niveau }) => ({ niveau, etat: 'accepte' as const, origine: 'appris' as const, date, seuil: 0.9, verdict, criteres: [], refus: [] })),
+		note: niveaux.map(({ niveau }) => ({ niveau, etat: 'accepte' as const, origine: 'appris' as const, date, seuil: 0.9, plafond: 1, verdict, criteres: [], refus: [] })),
 		resultat: {
 			date,
 			remplace: true,
 			messages: 64,
 			sessions: 12,
-			niveaux: niveaux.map(({ niveau, paires }) => ({ niveau, accepte: true, verdict, criteres: [], refus: [], paires, fiabilite: fiabilite(paires) })),
+			niveaux: niveaux.map(({ niveau, paires }) => ({ niveau, accepte: true, calibre: true, plafond: 1, verdict, criteres: [], refus: [], paires, fiabilite: fiabilite(paires) })),
+		},
+	};
+}
+
+/**
+ * Un apprentissage calibré aux deux niveaux, comme une vraie mémoire de 140 messages : les % sont justes jusqu'à 20 % (Complets)
+ * et 30 % (Sens seul), mais la note dépasse rarement le seuil : l'injection seule attend une note plus fine.
+ */
+function apprentissageCalibre(date: string, anglais: boolean): { note: NoteDuNiveauVue[]; resultat: ResultatApprentissageVue } {
+	const niveaux = [
+		{ niveau: 'complets' as const, plafond: 0.2, injections: 2 },
+		{ niveau: 'sens' as const, plafond: 0.3, injections: 1 },
+	];
+	const verdict = (plafond: number) =>
+		anglais
+			? `Calibrated: the percentages are right up to ${plafond * 100}%, above that "more than ${plafond * 100}%"`
+			: `Calibré : les % sont justes jusqu'à ${plafond * 100} %, au-delà « plus de ${plafond * 100} % »`;
+	const refus = (injections: number) => [`${injections} injections simulées dont 0 fausses (au moins 9 pour 0 fausses)`, `${injections} sessions réelles servies (au moins 10)`];
+	const criteres = (injections: number) => [
+		`trop peu de fiches que Mnemo injecterait (note au-dessus de 80 %) : ${injections} dont aucune fausse, il en faut 9`,
+		`trop peu de sessions où Mnemo injecterait : ${injections}, il en faut 10`,
+	];
+	const fiabilite = [
+		[0, 0.1, 3261, 0.033, 0.033],
+		[0.1, 0.2, 131, 0.134, 0.122],
+		[0.2, 0.3, 29, 0.236, 0.414],
+		[0.3, 0.4, 12, 0.35, 0.333],
+		[0.4, 0.5, 2, 0.451, 0.5],
+		[0.8, 0.9, 2, 0.843, 1],
+	].map(([de, a, paires, pMoyen, frequence]) => ({ de: de!, a: a!, paires: paires!, pMoyen: pMoyen!, frequence: frequence! }));
+	return {
+		note: niveaux.map((n) => ({
+			niveau: n.niveau,
+			etat: 'calibre' as const,
+			origine: 'appris' as const,
+			date,
+			seuil: 0.8,
+			plafond: n.plafond,
+			verdict: verdict(n.plafond),
+			criteres: criteres(n.injections),
+			refus: refus(n.injections),
+		})),
+		resultat: {
+			date,
+			remplace: true,
+			messages: 140,
+			sessions: 31,
+			niveaux: niveaux.map((n) => ({
+				niveau: n.niveau,
+				accepte: false,
+				calibre: true,
+				plafond: n.plafond,
+				verdict: verdict(n.plafond),
+				criteres: criteres(n.injections),
+				refus: refus(n.injections),
+				paires: 3442,
+				fiabilite,
+			})),
 		},
 	};
 }
@@ -222,17 +284,18 @@ export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, dep
 	let banc: Cas[] = vide ? [] : bancDeDepart(new Date(Date.now() - 3 * JOUR).toISOString());
 	// modèle accepté : le banc qui l'a permis, 62 messages validés de plus avant l'apprentissage (64 en tout, comme le rapport)
 	if (depart === 'accepte') banc = [...bancValide(62, new Date(Date.now() - 3 * JOUR).toISOString()), ...banc];
+	if (depart === 'calibre') banc = [...bancValide(138, new Date(Date.now() - 3 * JOUR).toISOString()), ...banc];
 	let journal = journalRestant();
 	const hier = new Date(Date.now() - JOUR).toISOString();
-	const appris = depart === 'accepte' ? apprentissageAccepte(hier, anglais) : apprentissageRefuse(avantHier, 2, 2, 6);
+	const appris = depart === 'accepte' ? apprentissageAccepte(hier, anglais) : depart === 'calibre' ? apprentissageCalibre(hier, anglais) : apprentissageRefuse(avantHier, 2, 2, 6);
 	let note: NoteDuNiveauVue[] = vide ? structuredClone(DEPART) : appris.note;
 	let avant: NoteDuNiveauVue[] | null = vide ? null : structuredClone(DEPART);
 	let resultat: ResultatApprentissageVue | null = vide ? null : appris.resultat;
 	let historique: LigneHistoriqueVue[] = vide
 		? []
-		: depart === 'accepte'
+		: depart === 'accepte' || depart === 'calibre'
 			? [
-					{ date: hier, origine: 'manuel', verdicts: { complets: 'accepte', sens: 'accepte' }, remplace: true },
+					{ date: hier, origine: 'manuel', verdicts: { complets: depart, sens: depart }, remplace: true },
 					{ date: new Date(Date.now() - 4 * JOUR).toISOString(), origine: 'automatique', verdicts: { complets: 'refuse', sens: 'refuse' }, remplace: false },
 					{ date: new Date(Date.now() - 6 * JOUR).toISOString(), origine: 'manuel', verdicts: { complets: 'refuse', sens: 'refuse' }, remplace: true },
 				]
@@ -272,8 +335,8 @@ export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, dep
 
 	/** Comme le service : sans apprentissage, les messages « Rien d'utile ici » jugés ; sinon l'avancement crédible d'un petit banc. */
 	const avancement = (): AvancementNoteVue | null => {
-		// comme le service : un modèle accepté n'a plus d'avancement à montrer
-		if (depart === 'accepte') return null;
+		// comme le service : une note qui donne des % n'a plus d'avancement à montrer
+		if (note.some((n) => n.etat === 'accepte' || n.etat === 'calibre' || n.etat === 'coupe')) return null;
 		if (depart === 'volume') {
 			return {
 				part: 1,
@@ -283,25 +346,35 @@ export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, dep
 					{ niveau: 'sens', part: 0.64 },
 				],
 				volumes: [
-					{ nom: 'injections', fait: 31, cible: 25 },
+					{ nom: 'paires', fait: 1180, cible: 1000 },
+					{ nom: 'utiles', fait: 104, cible: 100 },
 					{ nom: 'sessions', fait: 12, cible: 10 },
 					{ nom: 'silences', fait: 24, cible: 20, sessions: { fait: 9, cible: 5 } },
 				],
-				qualite: 'les fiches que Mnemo injecterait ne sont utiles que 72 % du temps (non jugées comptées inutiles), il en faut 80 %',
+				qualite: 'les % annoncent trop ou trop peu : 0,72 fiche utile pour une annoncée, il en faut entre 0,8 et 1,25',
 				ecart: { points: 12, depuis: new Date(Date.now() - 3 * JOUR).toISOString() },
 				seuil: 0.8,
 			};
 		}
-		if (resultat === null) return { part: null, niveau: null, parNiveau: [], volumes: [{ nom: 'silences', fait: banc.filter((c) => c.silence).length, cible: 20 }], qualite: null, ecart: null, seuil: null };
+		if (resultat === null) {
+			// comme le service : les volumes comptés sur le banc, l'avancement connu au premier apprentissage
+			const valides = banc.filter((c) => c.valide);
+			const jugements = valides.flatMap((c) => Object.values(c.jugements));
+			const volumes: AvancementNoteVue['volumes'] = [
+				{ nom: 'paires', fait: jugements.filter((j) => j !== 'indecise').length, cible: 1000 },
+				{ nom: 'utiles', fait: jugements.filter((j) => j === 'pertinente').length, cible: 100 },
+				{ nom: 'sessions', fait: Math.ceil(valides.length / 2), cible: 10 },
+				{ nom: 'silences', fait: banc.filter((c) => c.silence).length, cible: 20 },
+			];
+			return { part: null, niveau: null, parNiveau: [], volumes, qualite: null, ecart: null, seuil: null };
+		}
 		return {
-			part: 0.08,
+			part: 0.06,
 			niveau: 'complets',
-			parNiveau: [
-				{ niveau: 'complets', part: 0.08 },
-				{ niveau: 'sens', part: 0 },
-			],
+			parNiveau: [{ niveau: 'complets', part: 0.06 }],
 			volumes: [
-				{ nom: 'injections', fait: 2, cible: 25 },
+				{ nom: 'paires', fait: 86, cible: 1000 },
+				{ nom: 'utiles', fait: 6, cible: 100 },
 				{ nom: 'sessions', fait: 2, cible: 10 },
 				{ nom: 'silences', fait: 16, cible: 20, sessions: { fait: 11, cible: 5 } },
 			],
@@ -311,12 +384,39 @@ export function creerEntrainementDemo(diffuser: (m: MessageServeur) => void, dep
 		};
 	};
 
+	/** Comme le service : l'état vrai de l'injection seule, d'après la note en service. */
+	const injection = (): InjectionNoteVue => {
+		const accepte = note.find((n) => n.etat === 'accepte');
+		if (accepte !== undefined) return { genre: 'active', niveau: accepte.niveau, seuil: accepte.seuil ?? 0.9 };
+		if (!note.some((n) => n.etat === 'calibre')) return { genre: 'attend_pourcents' };
+		return {
+			genre: 'attend_preuve',
+			niveau: 'complets',
+			seuil: 0.8,
+			precision: 0.8,
+			injections: 2,
+			erreurs: 0,
+			requises: 9,
+			paliers: [
+				{ erreurs: 0, injections: 9 },
+				{ erreurs: 1, injections: 15 },
+				{ erreurs: 2, injections: 21 },
+				{ erreurs: 3, injections: 25 },
+			],
+			sessions: { fait: 2, cible: 10 },
+			parCentMessages: 1.4,
+			messagesEnPlus: 500,
+			noteTropRare: true,
+		};
+	};
+
 	function vue(): VueEntrainement {
 		const presents = banc.filter((c) => !c.saute);
 		const depuis = dernierApprentissage();
 		return {
 			note: { niveaux: structuredClone(note), avant: avant !== null },
 			avancement: avancement(),
+			injection: injection(),
 			banc: {
 				messages: presents.length,
 				valides: presents.filter((c) => c.valide).length,

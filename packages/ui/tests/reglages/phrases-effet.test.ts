@@ -4,6 +4,8 @@ import { phraseEffet, remarqueSeuilInjection } from '../../src/reglages/phrases-
 describe('remarque sous le seuil d’injection', () => {
 	it('note refusée ou de départ : sans effet, quel que soit le seuil', () => {
 		expect(remarqueSeuilInjection(80, [{ etat: 'refuse', seuil: 0.9 }, { etat: 'depart', seuil: null }])).toMatch(/^Sans effet pour l’instant/u);
+		// calibrée : des % justes, mais pas d'injection seule (deux verdicts)
+		expect(remarqueSeuilInjection(80, [{ etat: 'calibre', seuil: 0.8 }, { etat: 'calibre', seuil: 0.8 }])).toMatch(/^Sans effet pour l’instant : Mnemo n’injecte pas encore seul/u);
 	});
 
 	it('note acceptée mesurée à un autre seuil : la réapprendre ; au même seuil : rien', () => {

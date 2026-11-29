@@ -4,6 +4,16 @@ import type { Implicite } from '../../src/application/apprendre-note.ts';
 import type { CandidateAJuger, CasContexte, Jugement } from '../../src/application/banc-contexte.ts';
 import type { Signaux } from '../../src/application/banc-signaux.ts';
 import { banc, GGUF_DE_TEST, SCENARIOS } from '../aides/banc-synthetique.ts';
+import { variablesDeNote } from '../../src/domaine/modele-de-note.ts';
+import { apprendreRegression, probabilite } from '../../src/domaine/regression-logistique.ts';
+import type { Exemple } from '../../src/domaine/regression-logistique.ts';
+
+/** Les exemples des paires implicites pour une configuration du Sens seul (comme l'apprentissage les lit). */
+const exemplesGestes = (paires: readonly Implicite[], conf: { methode: 'mediane' | 'zscore'; avecApriori: boolean }): Exemple[] =>
+	paires.flatMap((p) => {
+		const x = variablesDeNote('sens', p.signaux, conf.methode, conf.avecApriori);
+		return x === null ? [] : [{ x, y: p.y, poids: p.poids }];
+	});
 
 const DATE = '2026-11-25';
 const INSTALLES = { installes: GGUF_DE_TEST };
@@ -149,6 +159,10 @@ describe('apprendreNote', { timeout: 60_000 }, () => {
 		const complets = rapport.niveaux.find((n) => n.niveau === 'complets')!;
 		expect(complets.modele.refus).toEqual([]);
 		expect(complets.modele.accepte).toBe(true);
+		// les deux verdicts : « les % sont justes » d'abord, avec son plafond
+		expect(complets.modele).toMatchObject({ calibre: true, refusCalibration: [] });
+		expect(complets.modele.plafond!).toBeGreaterThanOrEqual(0.1);
+		expect(complets.modele.mesures).toMatchObject({ observeSurAnnonce: expect.any(Number), pireGainLogLoss: expect.any(Number) });
 		expect(complets.tirages).toHaveLength(3);
 		expect(complets.grille).toHaveLength(9);
 		expect(complets.stabilite.reduce((s, x) => s + x.fois, 0)).toBe(15);
@@ -192,7 +206,7 @@ describe('apprendreNote', { timeout: 60_000 }, () => {
 
 	it('refuse le scénario au hasard', () => {
 		const rapport = apprendreNote(jeuDApprentissage(banc(SCENARIOS.auHasard, 1000, 140, 28), null, INSTALLES), { date: DATE, graines: [1] });
-		for (const n of rapport.niveaux) expect(n.modele.accepte).toBe(false);
+		for (const n of rapport.niveaux) expect(n.modele).toMatchObject({ accepte: false, calibre: false, plafond: 0 });
 	});
 
 	it('refuse sans identité des modèles, et sous 10 sessions réelles', () => {
@@ -250,6 +264,32 @@ describe('paires implicites des gestes', { timeout: 60_000 }, () => {
 		// les paires du banc et ses mesures restent celles du banc
 		expect(avec.coefficients.sens.paires).toBe(sans.coefficients.sens.paires);
 		expect(avec.paires).toEqual(sans.paires);
+	});
+
+	it('ne déplacent pas le niveau d’ensemble : biais réappris sur le banc seul, observé / annoncé hors pli ≈ 1 (D1)', () => {
+		const jeu = jeuDApprentissage(banc(SCENARIOS.favorable, 30, 60, 12), null, INSTALLES);
+		// des ➤ lourdes, toutes utiles, aux signaux des candidates du banc : sans recalage, la note annoncerait bien plus que la réalité
+		const signaux = jeu.messages.flatMap((m) => m.candidates.map((c) => c.signaux.seule!)).filter((x, i) => i % 7 === 0);
+		const fleches: Implicite[] = signaux.slice(0, 200).map((x, i) => ({ session: `hors-banc-${i % 9}`, signaux: x, y: true, poids: 5 }));
+		const conf = { requete: 'seule' as const, methode: 'mediane' as const, avecApriori: false, lambda: 0.001 };
+		const exemples = jeu.messages.flatMap((m) =>
+			m.candidates.flatMap((c) => {
+				if (c.horsPile || (c.statut !== 'pertinente' && c.statut !== 'non_pertinente')) return [];
+				const x = variablesDeNote('sens', c.signaux.seule!, 'mediane', false);
+				return x === null ? [] : [{ x, y: c.statut === 'pertinente' }];
+			}),
+		);
+		const utiles = exemples.filter((e) => e.y).length;
+		const annonce = (r: { biais: number; poids: number[] }) => exemples.reduce((n, e) => n + probabilite(r, e.x), 0);
+		const naif = apprendreRegression([...exemples, ...exemplesGestes(fleches, conf)], { lambda: conf.lambda, maximums: [null, null, 1.5, 1] });
+		expect(utiles / annonce(naif)).toBeLessThan(0.7);
+		// le modèle appris avec elles annonce, sur le banc, ce qui y est utile
+		const appris = apprendreModele(jeu.messages, 'sens', conf, fleches);
+		expect(annonce(appris.r)).toBeCloseTo(utiles, 0);
+		// hors pli, les % restent justes : observé / annoncé dans les bornes du verdict
+		const avec = validationEmboitee(jeu, 'sens', 1, LAMBDAS, fleches).mesures.observeSurAnnonce!;
+		expect(avec).toBeGreaterThan(0.8);
+		expect(avec).toBeLessThan(1.25);
 	});
 
 	it('une paire sans la variable d’une configuration (z-score absent) est laissée', () => {

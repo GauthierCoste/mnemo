@@ -18,10 +18,11 @@ function vue(o: Partial<Omit<VueEntrainement, 'banc'>> & { banc?: Partial<VueEnt
 	const { banc, ...reste } = o;
 	return {
 		note: {
-			niveaux: (['complets', 'sens'] as const).map((niveau) => ({ niveau, etat: 'depart', origine: 'depart', date: '2026-11-25T18:00:00.000Z', seuil: null, verdict: DEPART, criteres: [], refus: [] })),
+			niveaux: (['complets', 'sens'] as const).map((niveau) => ({ niveau, etat: 'depart', origine: 'depart', date: '2026-11-25T18:00:00.000Z', seuil: null, plafond: null, verdict: DEPART, criteres: [], refus: [] })),
 			avant: false,
 		},
 		avancement: null,
+		injection: { genre: 'attend_pourcents' },
 		// sans apprentissage, tous les messages validés sont nouveaux
 		banc: { messages: 0, valides: 0, aJuger: 0, aRelire: 0, suretes: [], seuilSures: 0.9, aPrejuger: 0, silences: 0, sautes: 0, paires: 0, nouveauxDepuisApprentissage: banc?.valides ?? 0, ...banc },
 		tache: null,
@@ -41,13 +42,15 @@ const RESULTAT: VueEntrainement['resultat'] = {
 		{
 			niveau: 'complets',
 			accepte: false,
+			calibre: false,
+			plafond: 0,
 			verdict: REFUSE,
 			criteres: ['trop peu de fiches que Mnemo injecterait (note au-dessus de 90 %) : 2, il en faut 25'],
 			refus: ['2 injections simulées (au moins 25)'],
 			paires: 40,
 			fiabilite: [{ de: 0.8, a: 1, paires: 6, pMoyen: 0.86, frequence: 0.5 }],
 		},
-		{ niveau: 'sens', accepte: true, verdict: 'Accepté : les % sont justes et Mnemo injecte seul au-dessus de 90 %', criteres: [], refus: [], paires: 40, fiabilite: [] },
+		{ niveau: 'sens', accepte: true, calibre: true, plafond: 1, verdict: 'Accepté : les % sont justes et Mnemo injecte seul au-dessus de 90 %', criteres: [], refus: [], paires: 40, fiabilite: [] },
 	],
 };
 
@@ -173,7 +176,7 @@ describe('Mémoire › Entraîner', () => {
 	});
 
 	it('résultat refusé partout qui remplace : dit « toujours refusé », pas un succès', async () => {
-		monter(vue({ resultat: { ...RESULTAT, niveaux: RESULTAT!.niveaux.map((n) => ({ ...n, accepte: false })) } }));
+		monter(vue({ resultat: { ...RESULTAT, niveaux: RESULTAT!.niveaux.map((n) => ({ ...n, accepte: false, calibre: false })) } }));
 		const resultat = (await screen.findByRole('heading', { name: 'Dernier apprentissage' })).closest('section')!;
 		expect(resultat.textContent).toContain('Toujours refusé : ce modèle remplace celui d’alors, sans % non plus, et ordonne le classement.');
 		expect(resultat.textContent).not.toContain('Son modèle a remplacé');
@@ -185,6 +188,55 @@ describe('Mémoire › Entraîner', () => {
 		expect(resultat.textContent).toContain('Le modèle d’alors a été gardé.');
 		expect(resultat.textContent).toContain('La note ordonne le classement, sans %');
 		expect(resultat.textContent).toContain('Les % sont justes et Mnemo injecte seul au-dessus de 90 %');
+	});
+
+	it('deux verdicts : note calibrée (son plafond), puis l’injection seule, grisée, avec son état vrai et ses paliers', async () => {
+		const calibree = (niveau: 'complets' | 'sens', plafond: number) => ({
+			niveau,
+			etat: 'calibre' as const,
+			origine: 'appris' as const,
+			date: '2026-11-26T10:00:00.000Z',
+			seuil: 0.8,
+			plafond,
+			verdict: `Calibré : les % sont justes jusqu'à ${plafond * 100} %, au-delà « plus de ${plafond * 100} % »`,
+			criteres: [],
+			refus: [],
+		});
+		const paliers = [
+			{ erreurs: 0, injections: 9 },
+			{ erreurs: 1, injections: 15 },
+			{ erreurs: 2, injections: 21 },
+			{ erreurs: 3, injections: 25 },
+		];
+		const attend = { genre: 'attend_preuve' as const, niveau: 'complets' as const, seuil: 0.8, precision: 0.8, injections: 2, erreurs: 0, requises: 9, paliers, sessions: { fait: 2, cible: 10 } };
+		monter(vue({ note: { niveaux: [calibree('complets', 0.2), calibree('sens', 0.3)], avant: true }, injection: { ...attend, parCentMessages: 1.4, messagesEnPlus: 500, noteTropRare: true } }));
+		const complets = (await screen.findByText('Complets')).closest('li')!;
+		expect(complets.textContent).toContain('Calibrée');
+		expect(complets.textContent).toContain("Les % sont justes jusqu'à 20 %, au-delà « plus de 20 % »");
+		const injection = screen.getByText('Injection seule').closest('li')!;
+		expect(injection.textContent).toContain('En attente');
+		expect(injection.textContent).toContain('Complets : la note dépasse 80 % une à deux fois pour 100 messages : l’injection attend une note plus fine, pas plus de jugements');
+		const lesPaliers = within(injection).getByText('9 justes sans erreur, ou 15 avec une, 21 avec deux, 25 avec trois');
+		expect(lesPaliers.getAttribute('title')).toContain('sur 10 sessions au moins (2 aujourd’hui)');
+		// pas d'avancement : les % sont là
+		expect(screen.queryByText('Vers les vrais résultats')).toBeNull();
+		cleanup();
+		// la preuve à portée : combien de messages à juger de plus
+		monter(vue({ note: { niveaux: [calibree('complets', 0.2)], avant: false }, injection: { ...attend, injections: 6, parCentMessages: 4, messagesEnPlus: 75, noteTropRare: false } }));
+		expect((await screen.findByText('Injection seule')).closest('li')!.textContent).toContain(
+			'Complets : 6 fiches au-dessus de 80 % dont aucune fausse, il en faut 9 : environ 75 messages à juger de plus',
+		);
+	});
+
+	it('l’injection seule : en attente des % (grisée, sa raison), absente une fois active (le verdict le dit)', async () => {
+		monter(vue());
+		const injection = (await screen.findByText('Injection seule')).closest('li')!;
+		expect(injection.textContent).toContain('En attenteattend des % justes');
+		cleanup();
+		const accepte = { niveau: 'complets' as const, etat: 'accepte' as const, origine: 'appris' as const, date: '2026-11-26T10:00:00.000Z', seuil: 0.8, plafond: 1, verdict: 'Accepté : les % sont justes et Mnemo injecte seul au-dessus de 80 %', criteres: [], refus: [] };
+		monter(vue({ note: { niveaux: [accepte], avant: false }, injection: { genre: 'active', niveau: 'complets', seuil: 0.8 } }));
+		await screen.findByText('Acceptée');
+		expect(screen.queryByText('Injection seule')).toBeNull();
 	});
 
 	it('Préparer envoie le nombre choisi ; hors bornes, rien n’est envoyé et la règle est dite', async () => {

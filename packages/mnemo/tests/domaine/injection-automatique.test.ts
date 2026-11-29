@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { GARDE_APRIORI, injectables } from '../../src/domaine/injection-automatique.ts';
 import type { NoteDeLaCandidate } from '../../src/domaine/note-de-confiance.ts';
 
-const n = (p: number, surcharge: Partial<NoteDeLaCandidate> = {}): NoteDeLaCandidate => ({ p, pSansApriori: p, niveau: 'sens', accepte: true, ...surcharge });
+const n = (p: number, surcharge: Partial<NoteDeLaCandidate> = {}): NoteDeLaCandidate => ({ p, pSansApriori: p, niveau: 'sens', calibree: true, injecte: true, ...surcharge });
 
 describe('injectables', () => {
 	const notes = new Map<string, NoteDeLaCandidate | null>([
 		['a', n(0.91)],
 		['b', n(0.97)],
 		['c', n(0.89)],
-		['d', n(0.99, { accepte: false })],
+		['d', n(0.99, { injecte: false })],
 		['e', n(0.95, { pSansApriori: GARDE_APRIORI - 0.01 })],
 		['f', null],
 		['g', n(0.93)],

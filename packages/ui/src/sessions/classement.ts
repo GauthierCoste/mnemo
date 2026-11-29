@@ -45,11 +45,19 @@ export function pourcentage(note: number | null, t: Textes['sessions'] = TEXTES.
 }
 
 /**
- * Le classement est-il calibré (une note apprise et acceptée donne des %) ? Seulement si l'entrée le dit : une entrée ancienne,
+ * Le classement est-il calibré (une note apprise donne des % justes, qu'elle injecte seule ou non) ? Seulement si l'entrée le dit : une entrée ancienne,
  * ou en ordre seul, n'affiche aucun %.
  */
 export function estCalibre(entree: EntreeServieVue | null): boolean {
 	return entree?.calibree === true;
+}
+
+/**
+ * Calibré sans injection seule (deux verdicts) : les % sont justes, mais aucun niveau n'injecte seul ; le service le marque sur
+ * chaque ligne notée. Une entrée d'avant les deux verdicts : faux.
+ */
+export function sansInjectionSeule(entree: EntreeServieVue | null): boolean {
+	return estCalibre(entree) && (entree?.classement.some((l) => l.sansInjection === true) ?? false);
 }
 
 /** Seuil d'injection automatique par défaut (réglage `contexte.seuilInjection`, en %). */

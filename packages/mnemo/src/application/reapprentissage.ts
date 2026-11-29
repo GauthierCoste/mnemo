@@ -20,11 +20,12 @@
  * pu reclasser) des sessions où au moins un geste juge une fiche (`SESSIONS_MAX` au plus, les plus récemment touchées) : une
  * session sans aucun geste n'a sans doute pas été regardée, ses premières fiches ne disent rien.
  *
- * Remplacement (D8) : on ne perd jamais un niveau accepté. Le nouveau modèle remplace l'actuel, sauf si un niveau accepté par
- * l'actuel (ou coupé par le suivi des injections : il était accepté) ne l'est plus par le nouveau. D'où : nouveau accepté
- * partout où l'actuel l'est → remplace (accepté à un niveau de plus, ou le même modèle réappris) ; nouveau refusé → remplace un
- * actuel refusé, de départ ou jamais appris, jamais un accepté. Le fichier tient les deux niveaux : la décision vaut pour les
- * deux à la fois (un nouveau accepté au Sens seul mais refusé au Complets accepté de l'actuel est gardé de côté, rapport écrit).
+ * Remplacement (D8, étendu aux deux verdicts) : on ne perd jamais un verdict, accepté ou calibré. Le nouveau modèle remplace
+ * l'actuel, sauf si à un niveau il est moins sûr (accepté, ou coupé par le suivi des injections : il était accepté ; puis
+ * calibré ; puis refusé, de départ ou jamais appris). D'où : nouveau accepté → remplace toujours ; nouveau calibré → remplace un
+ * calibré ou moins, jamais un accepté ; nouveau refusé → remplace un refusé, un départ ou un jamais appris. Le fichier tient
+ * les deux niveaux : la décision vaut pour les deux à la fois (un nouveau accepté au Sens seul mais refusé au Complets accepté
+ * de l'actuel est gardé de côté, rapport écrit).
  */
 import type { RapportDApprentissage } from './apprendre-note.ts';
 import type { CasContexte } from './banc-contexte.ts';
@@ -33,8 +34,9 @@ import { ErreurEntrainement, nouveauxDepuis } from './entrainement.ts';
 import type { Entrainement, LigneHistorique } from './entrainement.ts';
 import type { EntreeServie, GesteNote } from './ports.ts';
 import type { Geste } from '../domaine/gestes.ts';
-import { NIVEAUX_DE_NOTE } from '../domaine/modele-de-note.ts';
-import type { EtatDuModele, ModelesDeNote } from '../domaine/note-de-confiance.ts';
+import { estCalibre, NIVEAUX_DE_NOTE } from '../domaine/modele-de-note.ts';
+import { rangDeLEtat } from '../domaine/note-de-confiance.ts';
+import type { ModelesDeNote } from '../domaine/note-de-confiance.ts';
 import { pairesDesGestes } from '../domaine/paires-des-gestes.ts';
 import type { ClassementServi } from '../domaine/paires-des-gestes.ts';
 
@@ -124,14 +126,17 @@ export function classementsServis(entrees: readonly EntreeServie[]): ClassementS
 	return [...parMessage.values()].map((e) => ({ session: e.session, rangMessage: e.rangMessage!, lignes: e.classement }));
 }
 
-const accepteOuCoupe = (etat: EtatDuModele): boolean => etat === 'accepte' || etat === 'coupe';
-
-/** Règle de remplacement d'un réapprentissage automatique (D8) : faux si un niveau accepté par l'actuel ne l'est plus. */
+/**
+ * Règle de remplacement d'un réapprentissage automatique (D8, étendue aux deux verdicts le 29/11/2026) : faux si un niveau perd
+ * un verdict, c'est-à-dire si le nouveau modèle y est moins sûr que l'actuel (accepté, ou coupé : il l'était ; puis calibré ;
+ * puis le reste).
+ */
 export function remplacerAutomatiquement(nouveau: Pick<RapportDApprentissage, 'coefficients'>, actuel: ModelesDeNote): boolean {
 	return NIVEAUX_DE_NOTE.every((n) => {
 		const m = nouveau.coefficients[n];
-		const accepte = m.accepte && m.apprisLe !== null && Object.keys(m.poids).length > 0 && m.origine !== 'depart';
-		return accepte || !accepteOuCoupe(actuel[n].etat);
+		const appris = m.apprisLe !== null && Object.keys(m.poids).length > 0 && m.origine !== 'depart';
+		const rang = !appris ? 0 : m.accepte ? 2 : estCalibre(m) ? 1 : 0;
+		return rang >= rangDeLEtat(actuel[n].etat);
 	});
 }
 

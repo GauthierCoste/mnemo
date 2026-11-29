@@ -1,13 +1,14 @@
 /**
  * En-tête de la page Entraîner : la note de confiance de chaque niveau (Complets, Sens seul), en un mot (puce) et en une phrase,
- * avec d'où elle vient ; les deux niveaux sur une ligne quand ils disent la même chose ; dessous, tant qu'aucune n'est
- * acceptée, le bandeau d'avancement vers les vrais résultats. Le menu ⋯ porte le geste rare,
+ * avec d'où elle vient (premier verdict : « les % sont justes ») ; les deux niveaux sur une ligne quand ils disent la même
+ * chose ; puis, tant qu'il n'est pas passé, le second verdict, « Mnemo injecte seul », en gris avec ce qu'il attend ; dessous,
+ * tant qu'aucune ne donne de %, le bandeau d'avancement vers les vrais résultats. Le menu ⋯ porte le geste rare,
  * « Revenir au modèle d'avant » (s'il y en a un), réversible : pas de confirmation, un toast.
  */
 import type { VueEntrainement } from '@mnemo/contrat';
 import type { ReactNode } from 'react';
 import { useActionsEntrainement } from '../../../client/hooks.ts';
-import { lignesDeNote, nomsDesNiveaux, origineDeNote, suiteDuVerdict, TONS_ETATS_NOTE } from '../../../memoire/entrainement.ts';
+import { lignesDeNote, nomsDesNiveaux, origineDeNote, suiteDuVerdict, textesInjection, TONS_ETATS_NOTE } from '../../../memoire/entrainement.ts';
 import { useTextes } from '../../../langue/langue.tsx';
 import { Puce } from '../../commun/Puce.tsx';
 import { useToast } from '../../Toast.tsx';
@@ -26,6 +27,7 @@ export function EnteteNote(p: { vue: VueEntrainement }): ReactNode {
 		if (await geste.agir('revenir', actions.revenir)) toast(t.entete.revenu);
 	};
 	const apprentissage = v.tache?.genre === 'apprendre';
+	const injection = textesInjection(v.injection, t);
 	return (
 		<header className={s.entete}>
 			<div className={s.ligneTitre}>
@@ -51,6 +53,18 @@ export function EnteteNote(p: { vue: VueEntrainement }): ReactNode {
 						</li>
 					);
 				})}
+				{injection !== null && (
+					<li className={`${s.niveau} ${s.injection}`}>
+						<span className={s.nomNiveau}>{t.injection.titre}</span>
+						<Puce ton={injection.ton}>{injection.etat}</Puce>
+						<span className={s.verdict}>{injection.phrase}</span>
+						{injection.paliers !== null && (
+							<span className={`${s.discret} ${s.aideSurvol}`} title={injection.paliersTitre ?? undefined}>
+								{injection.paliers}
+							</span>
+						)}
+					</li>
+				)}
 			</ul>
 			{v.avancement !== null && <AvancementNote avancement={v.avancement} />}
 			{geste.refus !== null && (

@@ -5,6 +5,7 @@
  */
 import type { RapportDApprentissage, RapportDeNiveau } from './apprendre-note.ts';
 import type { MesuresDAcceptation } from '../domaine/acceptation-note.ts';
+import { estCalibre, plafondDu } from '../domaine/modele-de-note.ts';
 
 const pourcent = (x: number | null) => (x === null ? '-' : `${(Math.round(x * 1000) / 10).toLocaleString('fr-FR')} %`);
 const nombre = (x: number | null, chiffres = 2) => (x === null ? '-' : x.toFixed(chiffres));
@@ -12,6 +13,7 @@ const NOMS: Record<RapportDeNiveau['niveau'], string> = { complets: 'Complets', 
 
 function mesuresEnTexte(m: MesuresDAcceptation): string {
 	return [
+		`calibration : ${m.pairesJugees} paires jugées (${m.utiles} utiles, ${m.sessionsJugees} sessions), observé / annoncé ${nombre(m.observeSurAnnonce)}, gain de log-loss ${pourcent(m.gainLogLoss)}, % vérifiés jusqu'à ${pourcent(m.plafond)}`,
 		`${m.injections} injections (${m.nonJugees} non jugées, ${m.horsPileFausses} hors pile fausses, ${m.sessions} sessions, ${nombre(m.injectionsParMessage)} par message)`,
 		`précision ${pourcent(m.precisionPessimiste)} (jugées seules ${pourcent(m.precision)})`,
 		`Wilson ${pourcent(m.wilsonBassePessimiste)}`,
@@ -34,14 +36,15 @@ export function rapportEnTexte(r: RapportDApprentissage, ecrits: readonly string
 	if (r.zApproche) lignes.push("  z-score du cosinus approché (écart type des candidates du message) : jamais essayé tant que le banc n'enregistre pas cosinusZ");
 	for (const n of r.niveaux) {
 		const m = n.modele;
-		lignes.push('', `${NOMS[n.niveau]} : ${m.accepte ? 'ACCEPTÉ' : 'refusé'}${m.refus.length === 0 ? '' : ` (${m.refus.join(' ; ')})`}`);
+		const verdict = m.accepte ? 'ACCEPTÉ (% justes, injecte seul)' : estCalibre(m) ? `CALIBRÉ (% justes jusqu'à ${pourcent(plafondDu(m))}, n'injecte pas)` : 'refusé';
+		lignes.push('', `${NOMS[n.niveau]} : ${verdict}${m.refus.length === 0 ? '' : ` (${m.refus.join(' ; ')})`}`);
 		if (n.retenue === null) continue;
 		if (n.implicites.utilisees + n.implicites.ecartees > 0) {
 			lignes.push(`  paires implicites des gestes : ${n.implicites.utilisees} apprises, ${n.implicites.ecartees} laissées (une variable de la configuration manque)`);
 		}
 		const poids = Object.entries(m.poids).map(([v, w]) => `${v} ${w.toFixed(3)}`).join(', ');
 		lignes.push(`  modèle : biais ${m.biais.toFixed(3)} ; ${poids} ; λ ${m.lambda} ; ${m.converge ? 'convergé' : 'NON CONVERGÉ'} ; ${m.paires} paires, ${m.messages} messages, ${m.sessions} sessions`);
-		if (n.mediane !== null) lignes.push(`  médiane des découpages (seuil ${pourcent(n.mediane.seuil)}, précision exigée ${pourcent(n.mediane.precisionExigee)}) : ${mesuresEnTexte(n.mediane)} ; pire précision ${pourcent(n.pirePrecision)}`);
+		if (n.mediane !== null) lignes.push(`  médiane des découpages (seuil ${pourcent(n.mediane.seuil)}, précision exigée ${pourcent(n.mediane.precisionExigee)}) : ${mesuresEnTexte(n.mediane)} ; pire précision ${pourcent(n.pirePrecision)}, pire gain de log-loss ${pourcent(m.mesures?.pireGainLogLoss ?? null)}`);
 		for (const t of n.tirages) lignes.push(`    découpage ${t.graine} : ${mesuresEnTexte(t.mesures)}${t.nonConverges === 0 ? '' : ` ; ${t.nonConverges} / ${t.apprentissages} apprentissages non convergés`}`);
 		lignes.push(`  configurations choisies aux plis : ${n.stabilite.map((s) => `${s.configuration} (${s.fois})`).join(' · ')}`);
 		lignes.push('  pertes sur tout le jeu (validation croisée, 4 plis) :');

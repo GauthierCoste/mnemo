@@ -256,6 +256,29 @@ describe('ClassementEnDirect : classement vivant', () => {
 		expect(await screen.findByRole('button', { name: /– ordre seul$/u })).toBeTruthy();
 	});
 
+	it('calibré sans injection seule (deux verdicts) : les % jusqu’au plafond, « > 30 % » au-dessus (« plus de 30 % » en clair) ; ni seuil ni accent ; « calibré, sans injection »', async () => {
+		const sans = { plafond: 0.3, sansInjection: true } as const;
+		monter({
+			entrees: [
+				entree(A(14, 34), [v('g.md', 'Gamma', 1, 0.94, { servi: true }), v('b.md', 'Bêta', 2, 0.92, sans), v('d.md', 'Delta', 3, 0.3, sans), v('e.md', 'Epsilon', 4, 0.12, sans)], {
+					ids: [POSITION, 'g.md'],
+					titres: { [POSITION]: 'Alpha', 'g.md': 'Gamma' },
+				}),
+			],
+		});
+		// au repos, le bouton des modèles dit l'état du classement
+		expect((await screen.findByText('calibré, sans injection')).closest('button')).toBeTruthy();
+		const classees = lignes().filter((l) => l.getAttribute('data-servie') === 'false');
+		expect(classees.map(note)).toEqual(['>\u00a030\u00a0%', '>\u00a030\u00a0%', '12\u00a0%']);
+		const beta = classees[0]!.firstElementChild!;
+		expect(beta.getAttribute('title')!.replaceAll('\u00a0', ' ')).toMatch(/^Plus de 30 % : chance que la fiche soit utile à ce message ; les % ne sont vérifiés que jusqu'à 30 %/u);
+		// au-dessus du seuil réglé, mais rien n'injecte seul : ni accent, ni « au-dessus du seuil », ni seuil d'injection au séparateur
+		expect(beta.className).not.toMatch(/haute/u);
+		expect(within(classees[0]!).getByRole('button', { name: 'Bêta' }).getAttribute('title')).not.toMatch(/Au-dessus du seuil/u);
+		expect(screen.queryByText(/seuil d’injection/u)).toBeNull();
+		expect(separateurs().map((x) => x.getAttribute('data-genre'))).toEqual(['filet']);
+	});
+
 	it('ordre seul, modèle appris mais refusé : ses % en gris (jamais l’accent, même ≥ 90), info-bulle dédiée ; ni seuil ni injection ; la règle provisoire aussi', async () => {
 		monter({
 			entrees: [

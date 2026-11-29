@@ -32,7 +32,7 @@ import type { ClassementVue, CoupureInjectionVue, EntreeServieVue, InjectionVue,
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ErreurApi } from '../../client/api.ts';
 import { useAServir, useEcartes, useEcarteesToujours, useModeles, useReactiverInjection, useReglages } from '../../client/hooks.ts';
-import { dernierClassement, derniereEntree, estCalibre, estEcarte, modesDInjection, pourcentage, seuilInjection, sousLeSeuil, type ModeInjection } from '../../sessions/classement.ts';
+import { dernierClassement, derniereEntree, estCalibre, estEcarte, modesDInjection, pourcentage, sansInjectionSeule, seuilInjection, sousLeSeuil, type ModeInjection } from '../../sessions/classement.ts';
 import { cartesProposees, cartesRecentes, fichesServies, titreFiche, titresConnus } from '../../sessions/servis.ts';
 import { useTextes } from '../../langue/langue.tsx';
 import { TEXTES, type Textes } from '../../langue/textes.ts';
@@ -118,7 +118,7 @@ type Ligne = {
 	id: string;
 	titre: string;
 	/** Classement : la note calibrée (null : ordre seul), son rang, et si elle a été envoyée en piste. */
-	classee?: { p: number | null; rang: number; piste: boolean; nonCalibree?: NoteNonCalibree };
+	classee?: { p: number | null; rang: number; piste: boolean; nonCalibree?: NoteNonCalibree; plafond?: number };
 	raison?: RaisonCarteVue;
 	depuis?: string;
 	/** Plus tôt : piste d'un message précédent, ou fiche lue par la session. */
@@ -167,6 +167,8 @@ export function ClassementEnDirect(p: {
 	// sans message porteur encore, un message muet dit pourquoi rien n’est proposé
 	const muetSeul = derniere === null ? (p.entrees.reduce<(typeof p.entrees)[number] | null>((a, e) => (a === null || e.horodatageMs > a.horodatageMs ? e : a), null)?.muet ?? null) : null;
 	const calibre = estCalibre(derniere);
+	// les % sont justes, mais aucun niveau n'injecte seul : ni seuil, ni « au-dessus du seuil »
+	const sansInjection = sansInjectionSeule(derniere);
 	const cle = cleDe(derniere);
 	const titres = titresConnus(p.entrees);
 	const classement = dernierClassement(p.entrees, idsEcartes);
@@ -202,7 +204,13 @@ export function ClassementEnDirect(p: {
 			return {
 				id: l.id,
 				titre: l.titre,
-				classee: { p: calibre ? (l.p ?? l.note) : null, rang: i + 1, piste: pisteDuMessage(l), ...(calibre ? {} : noteNonCalibree(l)) },
+				classee: {
+					p: calibre ? (l.p ?? l.note) : null,
+					rang: i + 1,
+					piste: pisteDuMessage(l),
+					...(calibre ? {} : noteNonCalibree(l)),
+					...(calibre && l.plafond !== undefined ? { plafond: l.plafond } : {}),
+				},
 				...(raison === undefined ? {} : { raison }),
 				...(carte?.depuis === undefined ? {} : { depuis: carte.depuis.titre }),
 				...(lueMs === undefined ? {} : { lueMs }),
@@ -564,15 +572,17 @@ export function ClassementEnDirect(p: {
 		const k = l.classee!;
 		const c = chemin(l.id);
 		const attend = aServir.chemins.includes(c);
-		const note = pct(k.p);
+		// au-dessus de son plafond, une note n'est pas vérifiée : « > 20 % » (« plus de 20 % » en clair)
+		const auPlafond = k.p !== null && k.plafond !== undefined && k.p >= k.plafond ? pct(k.plafond)! : null;
+		const note = auPlafond !== null ? t.plusDe(auPlafond) : pct(k.p);
 		// ordre seul : la note qui existe, non calibrée, en gris (jamais la couleur d'accent ni le seuil)
 		const grise = k.nonCalibree === undefined ? null : `≈\u00a0${pct(k.nonCalibree.valeur)!}`;
-		const auDessus = k.p !== null && k.p >= seuil;
+		const auDessus = !sansInjection && k.p !== null && k.p >= seuil;
 		const raison = l.raison === undefined ? null : libelleRaison(ts, l.raison, l.depuis);
 		const pourquoiPasInjectee = !auDessus ? '' : coupures.length > 0 ? t.auDessusCoupee : t.auDessusNonInjectee;
 		const bulle = `${raison ?? t.classee}${k.piste ? t.enPiste : ''}${l.lueMs === undefined ? '' : t.lueAussi(l.lueMs)}${pourquoiPasInjectee}\n${c}`;
-		const noteBulle = note !== null ? t.noteBulle(note) : k.nonCalibree !== undefined ? t.nonCalibree[k.nonCalibree.origine] : t.rangBulle(k.rang);
-		const resume = `${note ?? grise ?? t.rang(k.rang)}${raison === null ? '' : `${t.separe}${raison}`}${k.piste ? `${t.separe}${t.piste}` : ''}`;
+		const noteBulle = auPlafond !== null ? t.plusDeBulle(auPlafond) : note !== null ? t.noteBulle(note) : k.nonCalibree !== undefined ? t.nonCalibree[k.nonCalibree.origine] : t.rangBulle(k.rang);
+		const resume = `${auPlafond !== null ? t.plusDeResume(auPlafond) : (note ?? grise ?? t.rang(k.rang))}${raison === null ? '' : `${t.separe}${raison}`}${k.piste ? `${t.separe}${t.piste}` : ''}`;
 		const cle = `classee:${l.id}`;
 		const deplie = apercuOuvert === cle;
 		const ecart = { id: l.id, titre: l.titre, ecartableIci: true, motifIci: '', resume, injecter: true };
@@ -688,7 +698,7 @@ export function ClassementEnDirect(p: {
 	// Un seul séparateur entre ce que la session a vu (◆, en tête) et ce qu'elle n'a pas vu (le classement, puis plus tôt) : jamais
 	// retiré. Filet gris par défaut ; injection automatique active (note calibrée, ni coupée ni modèles coupés) : le seuil
 	// d'injection, vert pointillé ; coupée : de nouveau gris, avec « coupé ».
-	const injectionActive = calibre && coupures.length === 0 && !coupes;
+	const injectionActive = calibre && !sansInjection && coupures.length === 0 && !coupes;
 	const genreSeparateur = injectionActive ? 'seuil' : coupures.length > 0 && calibre ? 'coupe' : 'filet';
 	const seuilAffiche = pct(seuil)!;
 	const bulleSeparateur = genreSeparateur === 'seuil' ? t.separateur.bulleSeuil(seuilAffiche) : genreSeparateur === 'coupe' ? t.separateur.bulleCoupe(seuilAffiche) : t.separateur.bulleFilet;
@@ -698,7 +708,7 @@ export function ClassementEnDirect(p: {
 	const separateurVisible = ordreServies.length > 0;
 	const jonctionVisible = separateurVisible || coupures.length > 0;
 	// au repos, le bouton des modèles dit l'état du classement : coupé, calibré (un niveau accepté injecte), sinon ordre seul
-	const repos = coupures.length > 0 ? t.repos.coupee : calibre ? t.repos.calibre : t.repos.ordreSeul;
+	const repos = coupures.length > 0 ? t.repos.coupee : sansInjection ? t.repos.sansInjection : calibre ? t.repos.calibre : t.repos.ordreSeul;
 	// ordre seul faute de note acceptée (et non parce que les modèles sont coupés) : le menu propose d'entraîner la note
 	const etatClassement = { affinage, ordreSeul: ordreSeul ? raisonOrdreSeul(coupes, ts) : null, repos, entrainer: ordreSeul && !coupes };
 	const niveaux = [...new Set(coupures.map((x) => x.niveau))];

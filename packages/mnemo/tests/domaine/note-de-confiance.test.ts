@@ -3,7 +3,8 @@ import { echelleDesSignaux, enModelesDeDepart, jsonDeCoefficients, lireCoefficie
 import { REGLAGES_PAR_DEFAUT } from '../../src/domaine/reglages.ts';
 import type { ModeleDeNote, SignauxDeNote } from '../../src/domaine/modele-de-note.ts';
 import { COEFFICIENTS_NOTE } from '../../src/domaine/coefficients-note.ts';
-import { classementCalibre, etatDuModele, garderLesNiveauxSansPaire, modelesDeNote, noteApprise, noteDeConfiance, noterLaCandidate, ordonnerParNote, pCalibre } from '../../src/domaine/note-de-confiance.ts';
+import { classementCalibre, donneDesPourcents, etatDuModele, garderLesNiveauxSansPaire, modelesDeNote, noteApprise, noteDeConfiance, noterLaCandidate, ordonnerParNote, pCalibre, rangDeLEtat } from '../../src/domaine/note-de-confiance.ts';
+import { injectables } from '../../src/domaine/injection-automatique.ts';
 import { sigmoide } from '../../src/domaine/regression-logistique.ts';
 
 const INSTALLES = { sens: 'sens.gguf@aaaaaaaaaaaa', reranker: 'reranker.gguf@bbbbbbbbbbbb' };
@@ -113,13 +114,13 @@ describe('état des modèles et note d’une candidate', () => {
 			const n = noterLaCandidate(depart, signaux)!;
 			const r = noterLaCandidate(refuses, signaux)!;
 			expect(n).toEqual({ ...r, depart: true });
-			expect(n.accepte).toBe(false);
+			expect(n.calibree).toBe(false);
 			expect(pCalibre(n)).toBeNull();
 			expect(classementCalibre([n])).toBe(false);
 		}
 		// un Sens seul accepté garde la main sur un Complets de départ
 		const mixte = modelesDeNote({ complets: enModelesDeDepart({ complets: COMPLETS, sens: SENS }).complets, sens: SENS }, INSTALLES, ECHELLE);
-		expect(noterLaCandidate(mixte, s({ logit: 2 }))).toMatchObject({ niveau: 'sens', accepte: true });
+		expect(noterLaCandidate(mixte, s({ logit: 2 }))).toMatchObject({ niveau: 'sens', calibree: true });
 		expect(noterLaCandidate(mixte, s({ logit: 2 }))!.depart).toBeUndefined();
 	});
 
@@ -135,13 +136,13 @@ describe('état des modèles et note d’une candidate', () => {
 
 	it('Complets pour une candidate notée par le reranker, Sens seul sinon ; accepté ou non ; null sans modèle qui la note', () => {
 		const m = modelesDeNote({ complets: COMPLETS, sens: SENS }, INSTALLES, ECHELLE);
-		expect(noterLaCandidate(m, s({ logit: 2 }))).toMatchObject({ niveau: 'complets', accepte: true });
-		expect(noterLaCandidate(m, s())).toMatchObject({ niveau: 'sens', accepte: true });
+		expect(noterLaCandidate(m, s({ logit: 2 }))).toMatchObject({ niveau: 'complets', calibree: true });
+		expect(noterLaCandidate(m, s())).toMatchObject({ niveau: 'sens', calibree: true });
 		expect(noterLaCandidate(m, s({ logit: null }))).toMatchObject({ niveau: 'sens' });
 		expect(noterLaCandidate(m, s({ cosinusRelatif: null, logit: 2 }))).toBeNull();
 		const refuses = modelesDeNote({ complets: COMPLETS, sens: modele({ ...SENS, accepte: false, refus: ['x'] }) }, INSTALLES, ECHELLE);
 		const n = noterLaCandidate(refuses, s())!;
-		expect(n.accepte).toBe(false);
+		expect(n.calibree).toBe(false);
 		expect(pCalibre(n)).toBeNull();
 		// Complets jamais appris : le Sens seul note aussi les rerankées
 		const sensSeul = modelesDeNote({ complets: modeleNonAppris(), sens: SENS }, INSTALLES, ECHELLE);
@@ -151,20 +152,20 @@ describe('état des modèles et note d’une candidate', () => {
 	it('un Complets refusé ne remplace pas un Sens seul accepté (le logit est journalisé seulement) ; tous deux refusés : le Complets note', () => {
 		const completsRefuse = modele({ ...COMPLETS, accepte: false, refus: ['x'] });
 		const mixte = modelesDeNote({ complets: completsRefuse, sens: SENS }, INSTALLES, ECHELLE);
-		expect(noterLaCandidate(mixte, s({ logit: 2 }))).toMatchObject({ niveau: 'sens', accepte: true });
+		expect(noterLaCandidate(mixte, s({ logit: 2 }))).toMatchObject({ niveau: 'sens', calibree: true });
 		const refuses = modelesDeNote({ complets: completsRefuse, sens: modele({ ...SENS, accepte: false, refus: ['x'] }) }, INSTALLES, ECHELLE);
-		expect(noterLaCandidate(refuses, s({ logit: 2 }))).toMatchObject({ niveau: 'complets', accepte: false });
+		expect(noterLaCandidate(refuses, s({ logit: 2 }))).toMatchObject({ niveau: 'complets', calibree: false });
 		// Complets accepté, Sens seul refusé : le Complets note les rerankées
 		const completsSeul = modelesDeNote({ complets: COMPLETS, sens: modele({ ...SENS, accepte: false, refus: ['x'] }) }, INSTALLES, ECHELLE);
-		expect(noterLaCandidate(completsSeul, s({ logit: 2 }))).toMatchObject({ niveau: 'complets', accepte: true });
+		expect(noterLaCandidate(completsSeul, s({ logit: 2 }))).toMatchObject({ niveau: 'complets', calibree: true });
 	});
 
 	it('a priori inconnu (hook sans service) : une note qui le pèse n’est pas calibrée ; sans poids sur l’a priori, si', () => {
 		const m = modelesDeNote({ complets: COMPLETS, sens: SENS }, INSTALLES, ECHELLE);
-		expect(noterLaCandidate(m, s(), { aprioriConnu: false })).toMatchObject({ niveau: 'sens', accepte: false });
-		expect(noterLaCandidate(m, s(), { aprioriConnu: true })).toMatchObject({ accepte: true });
+		expect(noterLaCandidate(m, s(), { aprioriConnu: false })).toMatchObject({ niveau: 'sens', calibree: false });
+		expect(noterLaCandidate(m, s(), { aprioriConnu: true })).toMatchObject({ calibree: true });
 		// le Complets ne pèse pas l'a priori
-		expect(noterLaCandidate(m, s({ logit: 1 }), { aprioriConnu: false })).toMatchObject({ niveau: 'complets', accepte: true });
+		expect(noterLaCandidate(m, s({ logit: 1 }), { aprioriConnu: false })).toMatchObject({ niveau: 'complets', calibree: true });
 	});
 
 	it('ordre par la note : décroissant, sans note ensuite, l’ordre donné à égalité', () => {
@@ -173,7 +174,7 @@ describe('état des modèles et note d’une candidate', () => {
 	});
 
 	it('calibré : au moins une note, toutes de modèles acceptés', () => {
-		const n = (accepte: boolean) => ({ p: 0.5, pSansApriori: 0.5, niveau: 'sens' as const, accepte });
+		const n = (accepte: boolean) => ({ p: 0.5, pSansApriori: 0.5, niveau: 'sens' as const, calibree: accepte, injecte: accepte });
 		expect(classementCalibre([n(true), null])).toBe(true);
 		expect(classementCalibre([n(true), n(false)])).toBe(false);
 		expect(classementCalibre([null])).toBe(false);
@@ -231,5 +232,59 @@ describe('lireCoefficients', () => {
 		expect(lireCoefficients({ complets: COMPLETS, sens: { ...SENS, origine: 'depart' } })).toBeNull();
 		// l'échelle relue
 		expect(lireCoefficients(JSON.parse(jsonDeCoefficients({ complets: COMPLETS, sens: SENS })))!.sens.echelle).toEqual(ECHELLE);
+	});
+});
+
+describe('deux verdicts : l’état calibré', () => {
+	const calibre = (base: ModeleDeNote, plafond = 0.4): ModeleDeNote => ({ ...base, accepte: false, calibre: true, plafond, refusCalibration: [], refus: ['8 injections simulées dont 0 fausses (au moins 9 pour 0 fausses)'] });
+
+	it('calibré : % justes sans « Mnemo injecte seul » ; accepté l’emporte ; un modèle d’avant (sans `calibre`) garde son verdict', () => {
+		expect(etatDuModele(calibre(SENS), 'sens', INSTALLES, ECHELLE)).toBe('calibre');
+		expect(etatDuModele({ ...calibre(SENS), accepte: true, refus: [] }, 'sens', INSTALLES, ECHELLE)).toBe('accepte');
+		expect(etatDuModele(modele({ ...SENS, accepte: false, calibre: false, refusCalibration: ['x'], refus: ['x'] }), 'sens', INSTALLES, ECHELLE)).toBe('refuse');
+		// d'autres GGUF : refusé, même calibré
+		expect(etatDuModele(calibre(SENS), 'sens', { ...INSTALLES, sens: 'sens.gguf@cccccccccccc' }, ECHELLE)).toBe('refuse');
+		// fichier d'avant les deux verdicts : accepté = accepté, refusé = refusé
+		expect(etatDuModele(SENS, 'sens', INSTALLES, ECHELLE)).toBe('accepte');
+		expect(etatDuModele(modele({ ...SENS, accepte: false, refus: ['24 injections simulées (au moins 25)'] }), 'sens', INSTALLES, ECHELLE)).toBe('refuse');
+		expect(rangDeLEtat('calibre')).toBe(1);
+		expect(donneDesPourcents('calibre')).toBe(true);
+		expect(donneDesPourcents('refuse')).toBe(false);
+	});
+
+	it('une note calibrée donne ses % (avec son plafond), n’injecte jamais', () => {
+		const m = modelesDeNote({ complets: modeleNonAppris(), sens: calibre(SENS) }, INSTALLES, ECHELLE);
+		const n = noterLaCandidate(m, s({ cosinusRelatif: 2 }))!;
+		expect(n).toMatchObject({ niveau: 'sens', calibree: true, injecte: false, plafond: 0.4 });
+		expect(pCalibre(n)).toBe(n.p);
+		expect(classementCalibre([n])).toBe(true);
+		expect(injectables(['a'], () => n, 50, () => false)).toEqual([]);
+		// sans plafond (toutes les tranches vérifiées) : pas de champ
+		expect(noterLaCandidate(modelesDeNote({ complets: modeleNonAppris(), sens: calibre(SENS, 1) }, INSTALLES, ECHELLE), s())!.plafond).toBeUndefined();
+		// un modèle accepté d'avant n'a pas de plafond, et injecte
+		expect(noterLaCandidate(modelesDeNote({ complets: modeleNonAppris(), sens: SENS }, INSTALLES, ECHELLE), s())).toMatchObject({ calibree: true, injecte: true });
+	});
+
+	it('niveau qui note : le plus sûr ; un Complets calibré ne remplace pas un Sens seul accepté, il remplace un Sens seul refusé', () => {
+		const completsCalibre = calibre(COMPLETS);
+		expect(noterLaCandidate(modelesDeNote({ complets: completsCalibre, sens: SENS }, INSTALLES, ECHELLE), s({ logit: 2 }))).toMatchObject({ niveau: 'sens', injecte: true });
+		const sensRefuse = modele({ ...SENS, accepte: false, refus: ['x'] });
+		expect(noterLaCandidate(modelesDeNote({ complets: completsCalibre, sens: sensRefuse }, INSTALLES, ECHELLE), s({ logit: 2 }))).toMatchObject({ niveau: 'complets', calibree: true, injecte: false });
+		// garde-fou des variantes de requête : un Complets calibré d'une autre variante est refusé
+		expect(modelesDeNote({ complets: { ...completsCalibre, requete: 'jointe' }, sens: SENS }, INSTALLES, ECHELLE).complets.etat).toBe('refuse');
+	});
+
+	it('fichier : les deux verdicts relus ; un fichier d’avant se lit ; incohérences refusées', () => {
+		const c = { complets: calibre(COMPLETS), sens: SENS };
+		expect(lireCoefficients(JSON.parse(jsonDeCoefficients(c)))).toEqual(c);
+		// d'avant : sans `calibre`, `plafond`, `refusCalibration`
+		expect(lireCoefficients({ complets: COMPLETS, sens: modele({ ...SENS, accepte: false, refus: ['24 injections simulées (au moins 25)'] }) })).not.toBeNull();
+		// accepté exige calibré ; calibré, aucun refus des % ; plafond de 0 à 1 ; départ jamais calibré
+		expect(lireCoefficients({ complets: COMPLETS, sens: { ...SENS, calibre: false, refusCalibration: ['x'] } })).toBeNull();
+		expect(lireCoefficients({ complets: COMPLETS, sens: { ...calibre(SENS), refusCalibration: ['x'] } })).toBeNull();
+		expect(lireCoefficients({ complets: COMPLETS, sens: { ...calibre(SENS), plafond: 1.5 } })).toBeNull();
+		expect(lireCoefficients({ complets: COMPLETS, sens: { ...enModelesDeDepart(c).sens, calibre: true } })).toBeNull();
+		// un modèle de départ : jamais calibré
+		expect(enModelesDeDepart(c).complets).toMatchObject({ calibre: false, plafond: 0, refusCalibration: [REFUS_DEPART] });
 	});
 });
