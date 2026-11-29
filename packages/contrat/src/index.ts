@@ -292,7 +292,7 @@ export type ClassementVue = {
  * Signaux bruts d'une candidate : `logit` du reranker (absent : non rerankée), cosinus, cosinus relatif (à la médiane de la
  * mémoire), cosinus en z-score, bm25 relatif, a priori des gestes, signal de session.
  */
-export type SignauxClassementVue = { logit?: number; cosinus: number | null; cosinusRelatif: number | null; cosinusZ?: number | null; bm25Relatif: number | null; apriori?: number; signalSession: number };
+export type SignauxClassementVue = { logit?: number; cosinus: number | null; cosinusRelatif: number | null; cosinusZ?: number | null; bm25Relatif: number | null; apriori?: number; aprioriFiche?: number; signalSession: number };
 
 /** Sous cette note, un candidat noté n'est pas affiché. */
 export const SEUIL_NOTE_CLASSEMENT = 0.05;

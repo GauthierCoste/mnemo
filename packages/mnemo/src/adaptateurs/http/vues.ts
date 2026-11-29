@@ -138,6 +138,7 @@ function vueClasse(c: Classe, titres: ReadonlyMap<string, string>): ClassementVu
 						...(s.cosinusZ === undefined ? {} : { cosinusZ: s.cosinusZ }),
 						bm25Relatif: s.bm25Relatif,
 						...(s.apriori === undefined ? {} : { apriori: s.apriori }),
+						...(s.aprioriFiche === undefined ? {} : { aprioriFiche: s.aprioriFiche }),
 						signalSession: s.signalSession,
 					},
 				}),

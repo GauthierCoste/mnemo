@@ -3,7 +3,9 @@
  * données, puis par niveau la décision, les tirages, la stabilité, les pertes comparées et la grille. Aucun texte de fiche ni de
  * message.
  */
+import { APRIORI_PAIRES_MIN, APRIORI_SESSIONS_MIN, nomDeConfiguration } from './apprendre-note.ts';
 import type { RapportDApprentissage, RapportDeNiveau } from './apprendre-note.ts';
+import { APRIORI_FICHE_MAX } from '../domaine/apriori-fiche.ts';
 import type { MesuresDAcceptation } from '../domaine/acceptation-note.ts';
 import { estCalibre, plafondDu } from '../domaine/modele-de-note.ts';
 
@@ -43,14 +45,25 @@ export function rapportEnTexte(r: RapportDApprentissage, ecrits: readonly string
 			lignes.push(`  paires implicites des gestes : ${n.implicites.utilisees} apprises, ${n.implicites.ecartees} laissées (une variable de la configuration manque)`);
 		}
 		const poids = Object.entries(m.poids).map(([v, w]) => `${v} ${w.toFixed(3)}`).join(', ');
+		if (n.aprioriFiche !== undefined) {
+			const a = n.aprioriFiche;
+			lignes.push(
+				`  a priori de la fiche (jugements des autres sessions) : ${a.retenu ? `retenu, poids ${a.poids.toFixed(3)} (borne ±${APRIORI_FICHE_MAX} logit)` : a.essaye ? 'essayé, non retenu par la sélection' : `pas essayé (il faut au moins ${APRIORI_PAIRES_MIN} paires où il est non nul, de ${APRIORI_SESSIONS_MIN} sessions)`}`,
+			);
+		}
 		lignes.push(`  modèle : biais ${m.biais.toFixed(3)} ; ${poids} ; λ ${m.lambda} ; ${m.converge ? 'convergé' : 'NON CONVERGÉ'} ; ${m.paires} paires, ${m.messages} messages, ${m.sessions} sessions`);
 		if (n.mediane !== null) lignes.push(`  médiane des découpages (seuil ${pourcent(n.mediane.seuil)}, précision exigée ${pourcent(n.mediane.precisionExigee)}) : ${mesuresEnTexte(n.mediane)} ; pire précision ${pourcent(n.pirePrecision)}, pire gain de log-loss ${pourcent(m.mesures?.pireGainLogLoss ?? null)}`);
 		for (const t of n.tirages) lignes.push(`    découpage ${t.graine} : ${mesuresEnTexte(t.mesures)}${t.nonConverges === 0 ? '' : ` ; ${t.nonConverges} / ${t.apprentissages} apprentissages non convergés`}`);
 		lignes.push(`  configurations choisies aux plis : ${n.stabilite.map((s) => `${s.configuration} (${s.fois})`).join(' · ')}`);
 		lignes.push('  pertes sur tout le jeu (validation croisée, 4 plis) :');
 		for (const p of n.pertes) {
-			const retenue = n.retenue.requete === p.requete && n.retenue.methode === p.methode && n.retenue.avecApriori === p.avecApriori && n.retenue.lambda === p.lambda;
-			lignes.push(`    ${retenue ? '▸' : ' '} requête ${p.requete}, cosinus ${p.methode === 'mediane' ? 'médiane' : 'z-score'}, ${p.avecApriori ? 'avec' : 'sans'} a priori, λ ${p.lambda} : ${nombre(p.perte, 4)} sur ${p.paires} paires`);
+			const retenue =
+				n.retenue.requete === p.requete &&
+				n.retenue.methode === p.methode &&
+				n.retenue.avecApriori === p.avecApriori &&
+				(n.retenue.avecAprioriFiche === true) === (p.avecAprioriFiche === true) &&
+				n.retenue.lambda === p.lambda;
+			lignes.push(`    ${retenue ? '▸' : ' '} ${nomDeConfiguration(p)} : ${nombre(p.perte, 4)} sur ${p.paires} paires`);
 		}
 		lignes.push('  seuils (par message porteur : utiles injectées, utiles en piste, part des utiles atteintes, injections à tort) :');
 		for (const c of n.grille) {

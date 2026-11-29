@@ -168,6 +168,19 @@ describe('état des modèles et note d’une candidate', () => {
 		expect(noterLaCandidate(m, s({ logit: 1 }), { aprioriConnu: false })).toMatchObject({ niveau: 'complets', calibree: true });
 	});
 
+	it('a priori de la fiche : retiré de p sans a priori (garde de l’injection) ; absent des signaux, une note qui le pèse n’est pas calibrée', () => {
+		const sens = modele({ biais: -1, poids: { cosinusRelatif: 4, apriori: 0.5, aprioriFiche: 0.8 } });
+		const n = noteDeConfiance(sens, 'sens', s({ apriori: 0.4, aprioriFiche: 0.6 }))!;
+		const z = -1 + 4 * 0.1 + 0.5 * 0.4 + 0.8 * 0.6;
+		expect(n.p).toBeCloseTo(sigmoide(z), 12);
+		expect(n.pSansApriori).toBeCloseTo(sigmoide(z - 0.5 * 0.4 - 0.8 * 0.6), 12);
+		const m = modelesDeNote({ complets: COMPLETS, sens }, INSTALLES, ECHELLE);
+		expect(noterLaCandidate(m, s({ aprioriFiche: 0 }), { aprioriConnu: true })).toMatchObject({ calibree: true, injecte: true });
+		expect(noterLaCandidate(m, s(), { aprioriConnu: true })).toMatchObject({ calibree: false, injecte: false });
+		// sans poids sur l'a priori de la fiche, son absence ne change rien
+		expect(noterLaCandidate(modelesDeNote({ complets: COMPLETS, sens: SENS }, INSTALLES, ECHELLE), s(), { aprioriConnu: true })).toMatchObject({ calibree: true });
+	});
+
 	it('ordre par la note : décroissant, sans note ensuite, l’ordre donné à égalité', () => {
 		const notes: Record<string, number | null> = { a: 0.2, b: null, c: 0.9, d: 0.2, e: null };
 		expect(ordonnerParNote(['a', 'b', 'c', 'd', 'e'], (x) => notes[x]!)).toEqual(['c', 'a', 'd', 'b', 'e']);

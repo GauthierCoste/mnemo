@@ -606,7 +606,10 @@ A newer meaningful message makes it obsolete: it stops and writes nothing.
 
 **The confidence score.** A small model, learned on your own judgements (Memory › Train, see
 [Training the confidence score](#training-the-confidence-score), or `mnemo banc contexte --apprendre`, see
-[Benchmarks](#benchmarks)), turns the signals of a note into the probability that it is useful for this message. There
+[Benchmarks](#benchmarks)), turns the signals of a note into the probability that it is useful for this message. Besides the signals of the
+message, it weighs how often the note was judged useful in your other sessions (validated judgements of earlier messages
+only, smoothed toward the overall share, bounded so that a note is never injected on its past alone); the learning
+report says whether this « prior of the note » is kept and its weight. There
 is one model per level of the models: « Full », for the notes the reranker scored, and « Semantic only »,
 for the others. The coefficients are in `.mnemo/coefficients-note.json`, written by the learning and read again when it
 changes; without this file, Mnemo uses the starting score shipped with it. A learned model gets two verdicts, on your

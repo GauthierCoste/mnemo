@@ -2,15 +2,21 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COEFFICIENTS_NOTE } from '../../src/domaine/coefficients-note.ts';
-import { moduleDeCoefficients, NIVEAUX_DE_NOTE, REFUS_DEPART, VARIABLES_DU_NIVEAU, VARIABLES_MAX, variablesDeNote } from '../../src/domaine/modele-de-note.ts';
+import { echelleDesSignaux, lireCoefficients, memeEchelle, moduleDeCoefficients, NIVEAUX_DE_NOTE, REFUS_DEPART, VARIABLES_DU_NIVEAU, VARIABLES_MAX, variablesDeNote } from '../../src/domaine/modele-de-note.ts';
 
 describe('variablesDeNote', () => {
 	const s = { logit: 2.5, cosinusRelatif: 0.12, cosinusZ: 1.8, bm25Relatif: null, signalSession: 0.4, apriori: -0.3 };
 
 	it('les variables du niveau, dans l’ordre ; bm25 null vaut 0', () => {
-		expect(variablesDeNote('complets', s, 'mediane')).toEqual([2.5, 0.12, 0, 0.4, -0.3]);
-		expect(variablesDeNote('sens', s, 'zscore')).toEqual([1.8, 0, 0.4, -0.3]);
-		expect(variablesDeNote('sens', s, 'mediane', false)).toEqual([0.12, 0, 0.4, 0]);
+		expect(variablesDeNote('complets', s, 'mediane')).toEqual([2.5, 0.12, 0, 0.4, -0.3, 0]);
+		expect(variablesDeNote('sens', s, 'zscore')).toEqual([1.8, 0, 0.4, -0.3, 0]);
+		expect(variablesDeNote('sens', s, 'mediane', false)).toEqual([0.12, 0, 0.4, 0, 0]);
+	});
+
+	it('a priori de la fiche : en dernier, 0 absent ou sans lui', () => {
+		expect(variablesDeNote('complets', { ...s, aprioriFiche: 0.7 }, 'mediane')).toEqual([2.5, 0.12, 0, 0.4, -0.3, 0.7]);
+		expect(variablesDeNote('sens', { ...s, aprioriFiche: 0.7 }, 'mediane', true, false)).toEqual([0.12, 0, 0.4, -0.3, 0]);
+		expect(variablesDeNote('sens', { ...s, aprioriFiche: 0.7 }, 'mediane', false, true)).toEqual([0.12, 0, 0.4, 0, 0.7]);
 	});
 
 	it('null quand une variable nécessaire manque', () => {
@@ -18,11 +24,41 @@ describe('variablesDeNote', () => {
 		expect(variablesDeNote('sens', { ...s, logit: null }, 'mediane')).not.toBeNull();
 		expect(variablesDeNote('sens', { ...s, cosinusRelatif: null }, 'mediane')).toBeNull();
 		expect(variablesDeNote('sens', { cosinusRelatif: 0.1, bm25Relatif: 0.5 }, 'zscore')).toBeNull();
-		expect(variablesDeNote('sens', { cosinusRelatif: 0.1, bm25Relatif: 0.5 }, 'mediane')).toEqual([0.1, 0.5, 0, 0]);
+		expect(variablesDeNote('sens', { cosinusRelatif: 0.1, bm25Relatif: 0.5 }, 'mediane')).toEqual([0.1, 0.5, 0, 0, 0]);
 	});
 
 	it('6 variables au plus par niveau', () => {
 		for (const n of NIVEAUX_DE_NOTE) expect(VARIABLES_DU_NIVEAU[n].length).toBeLessThanOrEqual(VARIABLES_MAX);
+	});
+});
+
+describe('échelle des signaux et a priori de la fiche', () => {
+	const contexte = { poidsInjection: 0.3, demiVieInjection: 4 };
+
+	it('l’échelle porte la signature de l’a priori de la fiche ; un modèle appris avant lui reste de la même échelle', () => {
+		const actuelle = echelleDesSignaux(contexte);
+		expect(actuelle.aprioriFiche).toBeDefined();
+		const { aprioriFiche: _f, ...avant } = actuelle;
+		expect(memeEchelle(avant, actuelle)).toBe(true);
+		expect(memeEchelle(actuelle, { ...actuelle, aprioriFiche: '9/9' })).toBe(false);
+		expect(memeEchelle(actuelle, { ...actuelle, apriori: 'autre' })).toBe(false);
+	});
+
+	it('un modèle pesant l’a priori de la fiche se relit, poids plafonné à 1', () => {
+		const modele = (w: number) => ({
+			accepte: false,
+			biais: -2,
+			poids: { cosinusRelatif: 3, aprioriFiche: w },
+			methodeCosinus: 'mediane',
+			gguf: { sens: null, reranker: null },
+			echelle: echelleDesSignaux(contexte),
+			apprisLe: '2026-11-29',
+			refus: ['à entraîner'],
+		});
+		const lus = lireCoefficients({ complets: modele(0.8), sens: modele(0.8) });
+		expect(lus?.sens.poids.aprioriFiche).toBe(0.8);
+		expect(lus?.sens.echelle?.aprioriFiche).toBe(echelleDesSignaux(contexte).aprioriFiche);
+		expect(lireCoefficients({ complets: modele(1.5), sens: modele(0.8) })).toBeNull();
 	});
 });
 

@@ -18,18 +18,25 @@ import {
 	RESSEMBLANCE_MAX,
 	RESSEMBLANCE_MIN,
 } from './apriori-gestes.ts';
+import { APRIORI_FICHE_MAX, PSEUDO_JUGEMENTS } from './apriori-fiche.ts';
 
 export type NiveauDeNote = 'complets' | 'sens';
 export const NIVEAUX_DE_NOTE: readonly NiveauDeNote[] = ['complets', 'sens'];
-export type VariableDeNote = 'logit' | 'cosinusRelatif' | 'bm25Relatif' | 'signalSession' | 'apriori';
+/**
+ * `apriori` : l'a priori des gestes (journal) ; `aprioriFiche` : l'a priori de la fiche, tiré des jugements validés des autres
+ * sessions (`apriori-fiche.ts`, lot 3 du 29/11/2026).
+ */
+export type VariableDeNote = 'logit' | 'cosinusRelatif' | 'bm25Relatif' | 'signalSession' | 'apriori' | 'aprioriFiche';
 /** Variables de chaque niveau, dans l'ordre des poids (spec § 3.7) ; 6 au plus. */
 export const VARIABLES_DU_NIVEAU: Record<NiveauDeNote, readonly VariableDeNote[]> = {
-	complets: ['logit', 'cosinusRelatif', 'bm25Relatif', 'signalSession', 'apriori'],
-	sens: ['cosinusRelatif', 'bm25Relatif', 'signalSession', 'apriori'],
+	complets: ['logit', 'cosinusRelatif', 'bm25Relatif', 'signalSession', 'apriori', 'aprioriFiche'],
+	sens: ['cosinusRelatif', 'bm25Relatif', 'signalSession', 'apriori', 'aprioriFiche'],
 };
 export const VARIABLES_MAX = 6;
+/** Les variables d'historique : leur terme est retiré de `p_sans_apriori` (garde de l'injection, spec § 3.4). */
+export const VARIABLES_D_HISTORIQUE: readonly VariableDeNote[] = ['apriori', 'aprioriFiche'];
 /** Poids maximal de certaines variables, dans leurs unités (l'historique et la session ne doivent pas tout décider). */
-export const MAXIMUMS_DES_POIDS: Partial<Record<VariableDeNote, number>> = { apriori: 1, signalSession: 1.5 };
+export const MAXIMUMS_DES_POIDS: Partial<Record<VariableDeNote, number>> = { apriori: 1, aprioriFiche: 1, signalSession: 1.5 };
 /** Au niveau Complets, le hook ne soumet au reranker que les premières selon la note Sens seul (spec § 3.6), de 8 à 5. */
 export const RERANKEES_AU_HOOK = 8;
 /** La simulation de l'apprentissage en prend le cas le plus défavorable : 5 rerankées au hook. */
@@ -50,15 +57,16 @@ export type SignauxDeNote = {
 	bm25Relatif: number | null;
 	signalSession?: number;
 	apriori?: number;
+	aprioriFiche?: number;
 };
 
 /**
  * Valeurs des variables d'un niveau pour une candidate, dans l'ordre de `VARIABLES_DU_NIVEAU` ; null si une variable
  * nécessaire manque (le logit au niveau Complets, le cosinus relatif). Conventions : un bm25 relatif null (message sans mot
- * cherchable) vaut 0, comme une fiche que les mots ne trouvent pas ; signal de session et a priori absents valent 0 ; sans
- * a priori (`avecApriori` faux), il vaut 0.
+ * cherchable) vaut 0, comme une fiche que les mots ne trouvent pas ; signal de session et a priori (des gestes, de la fiche)
+ * absents valent 0 ; sans a priori des gestes (`avecApriori` faux) ou de la fiche (`avecAprioriFiche` faux), il vaut 0.
  */
-export function variablesDeNote(niveau: NiveauDeNote, s: SignauxDeNote, methode: MethodeCosinus, avecApriori = true): number[] | null {
+export function variablesDeNote(niveau: NiveauDeNote, s: SignauxDeNote, methode: MethodeCosinus, avecApriori = true, avecAprioriFiche = true): number[] | null {
 	const cosinus = methode === 'mediane' ? s.cosinusRelatif : (s.cosinusZ ?? null);
 	if (cosinus === null || !Number.isFinite(cosinus)) return null;
 	const valeurs: Record<VariableDeNote, number | null> = {
@@ -67,6 +75,7 @@ export function variablesDeNote(niveau: NiveauDeNote, s: SignauxDeNote, methode:
 		bm25Relatif: s.bm25Relatif ?? 0,
 		signalSession: s.signalSession ?? 0,
 		apriori: avecApriori ? (s.apriori ?? 0) : 0,
+		aprioriFiche: avecAprioriFiche ? (s.aprioriFiche ?? 0) : 0,
 	};
 	const x = VARIABLES_DU_NIVEAU[niveau].map((v) => valeurs[v]);
 	return x.every((v): v is number => v !== null && Number.isFinite(v)) ? x : null;
@@ -74,10 +83,11 @@ export function variablesDeNote(niveau: NiveauDeNote, s: SignauxDeNote, methode:
 
 /**
  * Ce qui fixe l'échelle des signaux appris hors du modèle : les réglages du signal de session (`contexte.poidsInjection`,
- * `contexte.demiVieInjection`) et les constantes de l'a priori des gestes (`apriori`, leur signature). Un modèle appris avec
- * une autre échelle lirait des signaux qu'il ne connaît pas : il est refusé.
+ * `contexte.demiVieInjection`), les constantes de l'a priori des gestes (`apriori`, leur signature) et celles de l'a priori de
+ * la fiche (`aprioriFiche` ; absent d'un modèle appris avant lui, qui ne le pèse pas). Un modèle appris avec une autre échelle
+ * lirait des signaux qu'il ne connaît pas : il est refusé.
  */
-export type EchelleDesSignaux = { poidsInjection: number; demiVieInjection: number; apriori: string };
+export type EchelleDesSignaux = { poidsInjection: number; demiVieInjection: number; apriori: string; aprioriFiche?: string };
 
 /** L'échelle des signaux pour ces réglages et les constantes actuelles de l'a priori. */
 export function echelleDesSignaux(contexte: { poidsInjection: number; demiVieInjection: number }): EchelleDesSignaux {
@@ -97,12 +107,17 @@ export function echelleDesSignaux(contexte: { poidsInjection: number; demiVieInj
 		BETA_0,
 		APRIORI_MAX,
 	].join('/');
-	return { poidsInjection: contexte.poidsInjection, demiVieInjection: contexte.demiVieInjection, apriori };
+	return { poidsInjection: contexte.poidsInjection, demiVieInjection: contexte.demiVieInjection, apriori, aprioriFiche: [PSEUDO_JUGEMENTS, APRIORI_FICHE_MAX].join('/') };
 }
 
-/** Vrai si deux échelles sont les mêmes ; une échelle inconnue (null) n'est jamais la même. */
+/**
+ * Vrai si deux échelles sont les mêmes ; une échelle inconnue (null) n'est jamais la même. L'a priori de la fiche n'est comparé
+ * que s'il est connu des deux côtés (un modèle appris avant lui ne le pèse pas).
+ */
 export function memeEchelle(a: EchelleDesSignaux | null, b: EchelleDesSignaux | null): boolean {
-	return a !== null && b !== null && a.poidsInjection === b.poidsInjection && a.demiVieInjection === b.demiVieInjection && a.apriori === b.apriori;
+	if (a === null || b === null) return false;
+	const fiche = a.aprioriFiche === undefined || b.aprioriFiche === undefined || a.aprioriFiche === b.aprioriFiche;
+	return fiche && a.poidsInjection === b.poidsInjection && a.demiVieInjection === b.demiVieInjection && a.apriori === b.apriori;
 }
 
 /** Identité des modèles qui ont calculé des signaux : fichier GGUF du sens et du reranker, avec le début de son SHA-256. */
@@ -276,7 +291,8 @@ const texteOuNull = (v: unknown): v is string | null => v === null || typeof v =
 /** L'échelle lue du JSON ; null si elle est absente ou invalide. */
 function lireEchelle(v: unknown): EchelleDesSignaux | null {
 	if (!estObjet(v) || !nombreFini(v['poidsInjection']) || !nombreFini(v['demiVieInjection']) || typeof v['apriori'] !== 'string') return null;
-	return { poidsInjection: v['poidsInjection'], demiVieInjection: v['demiVieInjection'], apriori: v['apriori'] };
+	const fiche = v['aprioriFiche'];
+	return { poidsInjection: v['poidsInjection'], demiVieInjection: v['demiVieInjection'], apriori: v['apriori'], ...(typeof fiche === 'string' ? { aprioriFiche: fiche } : {}) };
 }
 
 /** Marge d'arrondi des poids écrits (6 chiffres significatifs) au regard de leurs bornes. */

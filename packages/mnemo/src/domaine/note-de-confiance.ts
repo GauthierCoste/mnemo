@@ -10,7 +10,7 @@
 // **aucun modèle appris** : la règle provisoire (ordre par le sens et les poids des signaux). Un modèle **de départ** (livré
 // avec Mnemo, appris ailleurs : décision D2 du 26/11) est dans le régime du refusé, sous son propre état.
 
-import { estCalibre, memeEchelle, variablesDeNote, VARIABLES_DU_NIVEAU } from './modele-de-note.ts';
+import { estCalibre, memeEchelle, variablesDeNote, VARIABLES_D_HISTORIQUE, VARIABLES_DU_NIVEAU } from './modele-de-note.ts';
 import type { CoefficientsNote, EchelleDesSignaux, IdentiteDesModeles, ModeleDeNote, NiveauDeNote, SignauxDeNote } from './modele-de-note.ts';
 import { sigmoide } from './regression-logistique.ts';
 
@@ -51,7 +51,10 @@ export function etatDuModele(m: ModeleDeNote, niveau: NiveauDeNote, installes: I
 	return m.accepte ? 'accepte' : estCalibre(m) ? 'calibre' : 'refuse';
 }
 
-/** `z` d'une candidate et son `z` sans l'a priori ; null si une variable du niveau manque (cosinus relatif, logit au niveau Complets). */
+/**
+ * `z` d'une candidate et son `z` sans les a priori (des gestes et de la fiche : la garde de l'injection) ; null si une variable
+ * du niveau manque (cosinus relatif, logit au niveau Complets).
+ */
 export function margesDeNote(m: Pick<ModeleDeNote, 'biais' | 'poids' | 'methodeCosinus'>, niveau: NiveauDeNote, s: SignauxDeNote): { z: number; zSansApriori: number } | null {
 	const x = variablesDeNote(niveau, s, m.methodeCosinus);
 	if (x === null) return null;
@@ -60,7 +63,7 @@ export function margesDeNote(m: Pick<ModeleDeNote, 'biais' | 'poids' | 'methodeC
 	VARIABLES_DU_NIVEAU[niveau].forEach((v, j) => {
 		const terme = (m.poids[v] ?? 0) * x[j]!;
 		z += terme;
-		if (v === 'apriori') apriori = terme;
+		if (VARIABLES_D_HISTORIQUE.includes(v)) apriori += terme;
 	});
 	return Number.isFinite(z) ? { z, zSansApriori: z - apriori } : null;
 }
@@ -110,7 +113,8 @@ export function noteApprise(m: ModelesDeNote): boolean {
  * Sens seul accepté ; le logit est alors seulement journalisé) ; sinon Sens seul, si son modèle est appris. Null : aucun modèle
  * appris ne la note (cosinus absent, ou aucun modèle du niveau).
  * `aprioriConnu` faux (l'a priori des gestes n'a pas été lu : hook sans service) : une note dont le modèle pèse l'a priori n'est
- * pas calibrée (elle ordonne, sans % ni injection).
+ * pas calibrée (elle ordonne, sans % ni injection). De même sans a priori de la fiche dans les signaux (`aprioriFiche` absent :
+ * le banc n'a pas été lu) quand le modèle le pèse.
  */
 export type NoteDeLaCandidate = {
 	p: number;
@@ -137,7 +141,7 @@ export function noterLaCandidate(m: ModelesDeNote, s: SignauxDeNote, options: { 
 		if (etat === 'non_appris') return null;
 		const n = noteDeConfiance(modele, niveau, s);
 		if (n === null) return null;
-		const aprioriManquant = options.aprioriConnu === false && (modele.poids.apriori ?? 0) > 0;
+		const aprioriManquant = (options.aprioriConnu === false && (modele.poids.apriori ?? 0) > 0) || (s.aprioriFiche === undefined && (modele.poids.aprioriFiche ?? 0) > 0);
 		const calibree = donneDesPourcents(etat) && !aprioriManquant;
 		// un modèle d'avant les deux verdicts n'a pas de plafond (1)
 		const plafond = calibree ? (modele.plafond ?? 1) : 1;

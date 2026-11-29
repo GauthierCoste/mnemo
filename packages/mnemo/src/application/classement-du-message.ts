@@ -141,6 +141,8 @@ export async function classerLeMessage(
 		date: (chemin: string) => string;
 		/** A priori des gestes de chaque fiche pour ce message (absent : 0) : un signal brut journalisé, qui ne touche pas à l'ordre. */
 		aprioris?: ReadonlyMap<string, number>;
+		/** A priori de la fiche (jugements des autres sessions) ; une fiche absente vaut 0 ; absent : inconnu (banc non lu). */
+		aprioriFiche?: ReadonlyMap<string, number>;
 	},
 ): Promise<MessageClasse> {
 	const cos = await cosinusDeLaMemoire(dep, e.vecteur, e.nombreDeFiches);
@@ -163,6 +165,7 @@ export async function classerLeMessage(
 			bm25Relatif: mots === null ? null : bm25(n.chemin),
 			signalSession: n.apports.reduce((somme, a) => somme + a.poids, 0),
 			apriori: e.aprioris?.get(n.chemin) ?? 0,
+			...(e.aprioriFiche === undefined ? {} : { aprioriFiche: e.aprioriFiche.get(n.chemin) ?? 0 }),
 		}),
 	};
 }
@@ -204,6 +207,7 @@ export function classementDuJournal(classement: readonly LigneDeClassement[], ma
 			bm25Relatif: arrondi(l.signaux.bm25Relatif),
 			signalSession: arrondi(l.signaux.signalSession),
 			apriori: arrondi(l.signaux.apriori),
+			...(l.signaux.aprioriFiche === undefined ? {} : { aprioriFiche: arrondi(l.signaux.aprioriFiche) }),
 			...(l.logit === null ? {} : { logit: arrondi(l.logit) }),
 		},
 		...(l.deja === null ? {} : { deja: l.deja }),

@@ -33,6 +33,8 @@ import { noteApprise, noteDInjection, noterLaCandidate, pCalibre } from '../doma
 import type { ModelesDeNote } from '../domaine/note-de-confiance.ts';
 import type { NiveauDeNote } from '../domaine/modele-de-note.ts';
 import { injectables } from '../domaine/injection-automatique.ts';
+import { aprioriDesFiches } from '../domaine/apriori-fiche.ts';
+import type { TableDesJugements } from '../domaine/apriori-fiche.ts';
 import { candidatesDuMessage, classerLeMessage, ficheProposable } from './classement-du-message.ts';
 import type { LigneDeClassement } from './classement-du-message.ts';
 import { ficheDePosition } from './chercher.ts';
@@ -135,6 +137,8 @@ export type DemandeCartes = {
 	 * Journalisé dans les signaux bruts seulement : il ne change ni l'ordre ni les pistes (aucune note apprise ne l'utilise encore).
 	 */
 	aprioris?: (vecteur: VecteurDuMessage | null) => ReadonlyMap<string, number>;
+	/** Session du message : ses jugements au banc ne comptent pas pour l'a priori de la fiche (null ou absente : aucune). */
+	session?: string | null;
 	/** Les modèles de la note de confiance, lus une fois pour le message (`modelesActifs`) ; absents : lus ici. */
 	modeles?: ModelesDeNote;
 };
@@ -369,6 +373,16 @@ export async function calculerCartes(dep: Dependances, d: DemandeCartes): Promis
 	const modeles = d.modeles ?? modelesActifs(dep);
 	// l'a priori des gestes n'est lu qu'avec le service : sans lui, une note qui le pèse n'est pas calibrée
 	const aprioriConnu = { aprioriConnu: d.aprioris !== undefined };
+	// l'a priori de la fiche : jugements du banc des autres sessions (lus seulement si le banc a changé) ; banc illisible : inconnu
+	const aprioriFiche = (chemins: readonly string[]): { aprioriFiche: ReadonlyMap<string, number> } | Record<string, never> => {
+		let table: TableDesJugements | null = null;
+		try {
+			table = dep.aprioriFiche?.() ?? null;
+		} catch {
+			table = null;
+		}
+		return table === null ? {} : { aprioriFiche: aprioriDesFiches(table, { session: d.session ?? null, instantMs: null }, chemins) };
+	};
 	const date = (chemin: string) => elementDe.get(chemin)?.date ?? '';
 
 	// Note unique : sens du message (base) plus le poids de chaque signal. Un nouveau signal s'ajoute à cette liste.
@@ -400,6 +414,7 @@ export async function calculerCartes(dep: Dependances, d: DemandeCartes): Promis
 			noter: noterPiste,
 			date,
 			...(aprioris === undefined ? {} : { aprioris }),
+			...aprioriFiche(candidates),
 		});
 		if (m.sens) mesure = 'sens';
 		const parChemin = new Map(m.ordre.map((n) => [n.chemin, n]));
@@ -493,6 +508,7 @@ export async function calculerCartes(dep: Dependances, d: DemandeCartes): Promis
 			noter: noterPiste,
 			date,
 			...(aprioris === undefined ? {} : { aprioris }),
+			...aprioriFiche(aNoter),
 		});
 		if (m.sens) mesure = 'sens';
 		const parChemin = new Map(m.ordre.map((n) => [n.chemin, n]));

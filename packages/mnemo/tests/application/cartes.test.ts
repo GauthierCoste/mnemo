@@ -8,6 +8,7 @@ import type { LigneDeClassement } from '../../src/application/classement-du-mess
 import { echelleDesSignaux, enModelesDeDepart, modeleNonAppris } from '../../src/domaine/modele-de-note.ts';
 import type { CoefficientsNote, ModeleDeNote } from '../../src/domaine/modele-de-note.ts';
 import { sigmoide } from '../../src/domaine/regression-logistique.ts';
+import { aprioriDesFiches, tableDesJugements } from '../../src/domaine/apriori-fiche.ts';
 import { SANS_EXTRACTION, synchroniser } from '../../src/application/synchroniser.ts';
 import { vectoriser } from '../../src/application/vectoriser.ts';
 import { REGLAGES_PAR_DEFAUT } from '../../src/domaine/reglages.ts';
@@ -1112,6 +1113,39 @@ describe('calculerCartes : note de confiance (modèle accepté, refusé, aucun)'
 		const ctx = await calculerCartes(dep, demande({ ...question, aprioris: () => new Map([[NEUTRES[0]!, 0.5]]) }));
 		expect(ctx.calibree).toBe(true);
 		expect((await calculerCartes(dep, demande(question))).calibree).toBe(false);
+	});
+
+	it('a priori de la fiche : tiré des jugements du banc des autres sessions ; banc non lu alors que le modèle le pèse, ordre sans %', async () => {
+		const dep = await avecSens();
+		const AVEC_FICHE: Pick<ModeleDeNote, 'biais' | 'poids'> = { biais: -1, poids: { cosinusRelatif: 2, bm25Relatif: 3, aprioriFiche: 0.8 } };
+		avecModeles(dep, { sens: modele(AVEC_FICHE) });
+		// la fiche 0 utile dans une autre session, la fiche 1 jamais ; la session courante la juge utile aussi (ne compte pas)
+		const jugements = [
+			{ fiche: NEUTRES[0]!, session: 'autre', instantMs: 1, utile: true },
+			{ fiche: NEUTRES[1]!, session: 'autre', instantMs: 1, utile: false },
+			{ fiche: NEUTRES[2]!, session: 'autre', instantMs: 1, utile: false },
+			{ fiche: NEUTRES[1]!, session: 'courante', instantMs: 2, utile: true },
+		];
+		dep.aprioriFiche = () => tableDesJugements(jugements);
+		const lu = await calculerCartes(dep, suite({ session: 'courante' }));
+		expect(lu.calibree).toBe(true);
+		const ligne = (chemin: string) => lu.classement.find((l) => l.chemin === chemin)!;
+		const sansCourante = aprioriDesFiches(tableDesJugements(jugements), { session: 'courante', instantMs: null }, NEUTRES);
+		expect(ligne(NEUTRES[0]!).signaux.aprioriFiche).toBeCloseTo(sansCourante.get(NEUTRES[0]!)!, 12);
+		expect(ligne(NEUTRES[0]!).signaux.aprioriFiche).toBeGreaterThan(0);
+		expect(ligne(NEUTRES[1]!).signaux.aprioriFiche).toBeLessThan(0);
+		expect(ligne(NEUTRES[3]!).signaux.aprioriFiche).toBe(0);
+		// p sans a priori : sans le terme de l'a priori de la fiche (garde de l'injection)
+		expect(ligne(NEUTRES[0]!).pSansApriori).toBeCloseTo(pSens(ligne(NEUTRES[0]!)), 9);
+		// journalisé avec les autres signaux
+		expect(classementDuJournal(lu.classement).find((c) => c.id === NEUTRES[0])!.signaux!.aprioriFiche).toBeGreaterThan(0);
+		// banc illisible (null) ou lecteur absent : inconnu, la note ordonne sans %
+		dep.aprioriFiche = () => null;
+		expect((await calculerCartes(dep, suite({ session: 'courante' }))).calibree).toBe(false);
+		delete dep.aprioriFiche;
+		const sans = await calculerCartes(dep, suite());
+		expect(sans.calibree).toBe(false);
+		expect(sans.classement.every((l) => l.signaux.aprioriFiche === undefined)).toBe(true);
 	});
 
 	it('outil contexte : la même note (Complets sur les rerankées), sans la base du reranker ; % seulement d’un modèle accepté', async () => {

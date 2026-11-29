@@ -460,6 +460,7 @@ async function demandeDe(dep: Dependances, pil: Pick<Pilotage, 'etat'>, session:
 	return {
 		position: position.chemin,
 		message,
+		session: session?.id ?? null,
 		...(requete === message ? {} : { requete }),
 		...(reglages.dureeReranker === undefined ? {} : { dureeReranker: reglages.dureeReranker }),
 		dejaServies: new Map(serviesLuesEcrites.map((f) => [f.chemin, f.empreinteInjectee])),

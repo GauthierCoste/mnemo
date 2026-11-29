@@ -12,7 +12,8 @@
  *   mais aucun modèle n'est alors accepté.
  *
  * Validation emboîtée, groupée par session : 5 plis extérieurs ; dans chacun, 4 plis intérieurs choisissent la configuration
- * (requête seule ou jointe, cosinus médiane ou z-score, avec ou sans a priori) et λ sur la perte logistique ; le modèle ainsi
+ * (requête seule ou jointe, cosinus médiane ou z-score, avec ou sans a priori des gestes, avec ou sans a priori de la fiche) et λ
+ * sur la perte logistique ; le modèle ainsi
  * choisi, appris sur les 4 plis extérieurs restants, note le 5e. Les deux verdicts (« les % sont justes », « Mnemo injecte
  * seul ») se mesurent sur l'union des notes extérieures, et le découpage des sessions est répété 3 fois (graines fixes) : un
  * verdict tient si la médiane des mesures passe ses critères, et ni le gain de log-loss (les %), ni la précision pessimiste
@@ -34,7 +35,9 @@ import { calibration, criteresDePrecision, examinerCalibration, examinerInjectio
 import type { CandidateNotee, ReglageDInjection, CaseDeSeuils, MesuresDAcceptation, MessageNote, StatutDeJugement } from '../domaine/acceptation-note.ts';
 import { plisParSessionMelanges } from '../domaine/mesures-banc.ts';
 import type { TrancheFiabilite } from '../domaine/mesures-banc.ts';
-import { echelleDesSignaux, identiteDifferente, MAXIMUMS_DES_POIDS, modeleNonAppris, NIVEAUX_DE_NOTE, RERANKEES_SIMULEES, VARIABLES_DU_NIVEAU, VARIABLES_MAX, variablesDeNote } from '../domaine/modele-de-note.ts';
+import { aprioriDesFiches, tableDesJugements, tauxDeBase } from '../domaine/apriori-fiche.ts';
+import type { JugementDeFiche } from '../domaine/apriori-fiche.ts';
+import { echelleDesSignaux, identiteDifferente, MAXIMUMS_DES_POIDS, modeleNonAppris, NIVEAUX_DE_NOTE, RERANKEES_SIMULEES, VARIABLES_D_HISTORIQUE, VARIABLES_DU_NIVEAU, VARIABLES_MAX, variablesDeNote } from '../domaine/modele-de-note.ts';
 import { REGLAGES_PAR_DEFAUT } from '../domaine/reglages.ts';
 import type { CoefficientsNote, EchelleDesSignaux, IdentiteDesModeles, MesuresDuModele, MethodeCosinus, ModeleDeNote, NiveauDeNote, RequeteDeNote, SignauxDeNote, VariableDeNote } from '../domaine/modele-de-note.ts';
 import { apprendreRegression, marge, perteMoyenne, recalerBiais, sigmoide } from '../domaine/regression-logistique.ts';
@@ -57,7 +60,8 @@ export const APRIORI_SESSIONS_MIN = 5;
 
 type StatutDuJeu = StatutDeJugement | 'indecise' | 'exclue';
 type CandidateDuJeu = { chemin: string; statut: StatutDuJeu; horsPile: boolean; signaux: Partial<Record<RequeteDeNote, SignauxDeNote>> };
-export type MessageDuJeu = { session: string; rang: number; silence: boolean; candidates: CandidateDuJeu[] };
+/** `instantMs` : l'horodatage du message au journal (absent : inconnu) ; l'a priori de la fiche ne lit que les messages d'avant. */
+export type MessageDuJeu = { session: string; rang: number; instantMs?: number | null; silence: boolean; candidates: CandidateDuJeu[] };
 
 /** Les messages jugés, prêts pour l'apprentissage, et ce qui en a été écarté. */
 export type JeuDApprentissage = {
@@ -139,19 +143,20 @@ export function jeuDApprentissage(
 				x.signaux[variante] = { ...s, cosinusZ: s.cosinusRelatif === null || ecart === 0 ? null : s.cosinusRelatif / ecart };
 			}
 		}
-		return { session: c.session ?? SESSION_MANUELLE, rang: c.rang ?? 0, silence: estSilence(c), candidates };
+		return { session: c.session ?? SESSION_MANUELLE, rang: c.rang ?? 0, instantMs: c.horodatageMs ?? null, silence: estSilence(c), candidates };
 	});
 	return { messages, indecises, empreintesChangees, empreintesGardees: options.empreintes === 'garder', zApproche, jointe, identite, installes: options.installes };
 }
 
-export type Configuration = { requete: RequeteDeNote; methode: MethodeCosinus; avecApriori: boolean; lambda: number };
+/** `avecApriori` : l'a priori des gestes ; `avecAprioriFiche` : celui de la fiche (absent : sans). */
+export type Configuration = { requete: RequeteDeNote; methode: MethodeCosinus; avecApriori: boolean; avecAprioriFiche?: boolean; lambda: number };
 export const nomDeConfiguration = (c: Configuration) =>
-	`requête ${c.requete}, cosinus ${c.methode === 'mediane' ? 'médiane' : 'z-score'}, ${c.avecApriori ? 'avec' : 'sans'} a priori, λ ${c.lambda}`;
+	`requête ${c.requete}, cosinus ${c.methode === 'mediane' ? 'médiane' : 'z-score'}, ${c.avecApriori ? 'avec' : 'sans'} a priori des gestes, ${c.avecAprioriFiche === true ? 'avec' : 'sans'} a priori de la fiche, λ ${c.lambda}`;
 
 const signauxDe = (c: CandidateDuJeu, requete: RequeteDeNote): SignauxDeNote | undefined => (requete === 'jointe' ? (c.signaux.jointe ?? c.signaux.seule) : c.signaux.seule);
 const variablesDe = (c: CandidateDuJeu, niveau: NiveauDeNote, conf: Configuration): number[] | null => {
 	const s = signauxDe(c, conf.requete);
-	return s === undefined ? null : variablesDeNote(niveau, s, conf.methode, conf.avecApriori);
+	return s === undefined ? null : variablesDeNote(niveau, s, conf.methode, conf.avecApriori, conf.avecAprioriFiche === true);
 };
 
 const jugeeDeLaPile = (c: CandidateDuJeu) => !c.horsPile && (c.statut === 'pertinente' || c.statut === 'non_pertinente');
@@ -168,12 +173,12 @@ function exemplesDe(messages: readonly MessageDuJeu[], niveau: NiveauDeNote, con
 }
 
 /** Une paire implicite des gestes, telle que l'apprentissage la lit. */
-export type Implicite = Pick<PaireImplicite, 'session' | 'signaux' | 'y' | 'poids'>;
+export type Implicite = Pick<PaireImplicite, 'session' | 'signaux' | 'y' | 'poids'> & Partial<Pick<PaireImplicite, 'fiche'>>;
 
 /** Exemples des paires implicites pour un niveau et une configuration ; celles qui n'ont pas toutes les variables, laissées. */
 function exemplesImplicites(implicites: readonly Implicite[], niveau: NiveauDeNote, conf: Configuration): Exemple[] {
 	return implicites.flatMap((p) => {
-		const x = variablesDeNote(niveau, p.signaux, conf.methode, conf.avecApriori);
+		const x = variablesDeNote(niveau, p.signaux, conf.methode, conf.avecApriori, conf.avecAprioriFiche === true);
 		return x === null ? [] : [{ x, y: p.y, poids: p.poids }];
 	});
 }
@@ -202,17 +207,59 @@ export function apprendreModele(messages: readonly MessageDuJeu[], niveau: Nivea
 	return { niveau, conf, r: gestes.length === 0 ? r : recalerBiais(r, banc) };
 }
 
-/** Assez de paires d'apprentissage où l'a priori est non nul, venues d'assez de sessions, pour l'essayer. */
-function aprioriEssayable(messages: readonly MessageDuJeu[]): boolean {
+/** Assez de paires d'apprentissage où un a priori (des gestes, de la fiche) est non nul, venues d'assez de sessions, pour l'essayer. */
+function aprioriEssayable(messages: readonly MessageDuJeu[], variable: 'apriori' | 'aprioriFiche' = 'apriori'): boolean {
 	const sessions = new Set<string>();
 	let paires = 0;
 	for (const m of messages)
 		for (const c of m.candidates) {
-			if (!jugeeDeLaPile(c) || (c.signaux.seule?.apriori ?? 0) === 0) continue;
+			if (!jugeeDeLaPile(c) || (c.signaux.seule?.[variable] ?? 0) === 0) continue;
 			paires += 1;
 			sessions.add(m.session);
 		}
 	return paires >= APRIORI_PAIRES_MIN && sessions.size >= APRIORI_SESSIONS_MIN;
+}
+
+/** Les jugements validés des messages (de la pile et hors pile ; ni indécises, ni exclues), pour l'a priori de la fiche. */
+export function jugementsDesMessages(messages: readonly MessageDuJeu[]): JugementDeFiche[] {
+	return messages.flatMap((m) =>
+		m.candidates.flatMap((c): JugementDeFiche[] =>
+			c.statut === 'pertinente' || c.statut === 'non_pertinente' ? [{ fiche: c.chemin, session: m.session, instantMs: m.instantMs ?? 0, utile: c.statut === 'pertinente' }] : [],
+		),
+	);
+}
+
+/**
+ * Les messages et les paires implicites avec l'a priori de la fiche dans leurs signaux (chaque variante de la requête), tiré
+ * des jugements des messages, sauf ceux des sessions `exclues` : pour chaque message, ceux des autres sessions et d'avant lui
+ * (`apriori-fiche.ts`) ; pour une paire implicite (jamais mesurée), ceux des autres sessions.
+ */
+export function avecAprioriFiche(
+	messages: readonly MessageDuJeu[],
+	implicites: readonly Implicite[],
+	options: { exclues?: ReadonlySet<string> } = {},
+): { messages: MessageDuJeu[]; implicites: Implicite[] } {
+	const table = tableDesJugements(jugementsDesMessages(messages), options.exclues);
+	const enrichir = <T extends Partial<Record<RequeteDeNote, SignauxDeNote>>>(signaux: T, x: number): T =>
+		Object.fromEntries(Object.entries(signaux).map(([v, s]) => [v, s === undefined ? s : { ...s, aprioriFiche: x }])) as T;
+	const notes = messages.map((m): MessageDuJeu => {
+		const contexte = { session: m.session, instantMs: m.instantMs ?? null };
+		const a = aprioriDesFiches(
+			table,
+			contexte,
+			m.candidates.map((c) => c.chemin),
+		);
+		return { ...m, candidates: m.candidates.map((c) => ({ ...c, signaux: enrichir(c.signaux, a.get(c.chemin) ?? 0) })) };
+	});
+	const parSession = new Map<string, number | null>();
+	const avecImplicites = implicites.map((p): Implicite => {
+		if (p.fiche === undefined) return p;
+		const contexte = { session: p.session, instantMs: null };
+		if (!parSession.has(p.session)) parSession.set(p.session, tauxDeBase(table, contexte));
+		const x = aprioriDesFiches(table, contexte, [p.fiche], parSession.get(p.session)).get(p.fiche) ?? 0;
+		return { ...p, signaux: { ...p.signaux, aprioriFiche: x } };
+	});
+	return { messages: notes, implicites: avecImplicites };
 }
 
 /** Une configuration et sa perte en validation croisée intérieure. */
@@ -220,7 +267,7 @@ export type LigneDePerte = Configuration & { perte: number | null; paires: numbe
 
 /**
  * Choix de la configuration et de λ sur `messages`, en `k` plis groupés par session (graine fixe) : pour chaque configuration,
- * le λ le plus fort à `TOLERANCE` de la plus faible perte ; puis la plus simple (requête seule, médiane, sans a priori) tant
+ * le λ le plus fort à `TOLERANCE` de la plus faible perte ; puis la plus simple (requête seule, médiane, sans a priori des gestes ni de la fiche) tant
  * qu'une autre ne perd pas plus de `TOLERANCE` en moins. Null : aucune paire pour ce niveau. `implicites` : apprises dans
  * chaque pli dont leur session n'est pas le pli de test ; la perte se mesure sur le banc seul.
  */
@@ -228,7 +275,7 @@ export function choisirConfiguration(
 	jeu: Pick<JeuDApprentissage, 'zApproche' | 'jointe'>,
 	messages: readonly MessageDuJeu[],
 	niveau: NiveauDeNote,
-	options: { k?: number; graine?: number; lambdas?: readonly number[]; requete?: RequeteDeNote; implicites?: readonly Implicite[] } = {},
+	options: { k?: number; graine?: number; lambdas?: readonly number[]; requete?: RequeteDeNote; implicites?: readonly Implicite[]; aprioriFiche?: boolean } = {},
 ): { retenue: Configuration | null; lignes: LigneDePerte[] } {
 	const k = options.k ?? PLIS_INTERIEURS;
 	const plis = plisParSessionMelanges(messages, k, options.graine ?? 0);
@@ -236,6 +283,7 @@ export function choisirConfiguration(
 	const lignes: LigneDePerte[] = [];
 	const retenues: LigneDePerte[] = [];
 	const apriori = aprioriEssayable(messages);
+	const aprioriFiche = options.aprioriFiche === true && aprioriEssayable(messages, 'aprioriFiche');
 	const implicitesDuPli = Array.from({ length: k }, (_, f) =>
 		implicitesHors(
 			options.implicites ?? [],
@@ -246,9 +294,14 @@ export function choisirConfiguration(
 	const requetes: readonly RequeteDeNote[] = options.requete !== undefined ? [options.requete] : jeu.jointe ? ['seule', 'jointe'] : ['seule'];
 	for (const requete of requetes) {
 		for (const methode of jeu.zApproche ? (['mediane'] as const) : (['mediane', 'zscore'] as const)) {
-			for (const avecApriori of apriori ? [false, true] : [false]) {
+			for (const [avecApriori, avecAprioriFiche] of [
+				[false, false],
+				...(apriori ? [[true, false]] : []),
+				...(aprioriFiche ? [[false, true]] : []),
+				...(apriori && aprioriFiche ? [[true, true]] : []),
+			] as const) {
 				const essais = lambdas.map((lambda): LigneDePerte => {
-					const conf = { requete, methode, avecApriori, lambda };
+					const conf: Configuration = { requete, methode, avecApriori, ...(avecAprioriFiche ? { avecAprioriFiche } : {}), lambda };
 					let perte = 0;
 					let paires = 0;
 					for (let f = 0; f < k; f++) {
@@ -279,7 +332,9 @@ export function choisirConfiguration(
 	}
 	let retenue: LigneDePerte | null = null;
 	for (const l of retenues) if (retenue === null || l.perte! < retenue.perte! - TOLERANCE) retenue = l;
-	return { retenue: retenue === null ? null : { requete: retenue.requete, methode: retenue.methode, avecApriori: retenue.avecApriori, lambda: retenue.lambda }, lignes };
+	if (retenue === null) return { retenue: null, lignes };
+	const { perte: _perte, paires: _paires, ...conf } = retenue;
+	return { retenue: conf, lignes };
 }
 
 const statutNote = (s: StatutDuJeu): StatutDeJugement => (s === 'pertinente' || s === 'non_pertinente' ? s : 'non_jugee');
@@ -288,9 +343,9 @@ const statutNote = (s: StatutDuJeu): StatutDeJugement => (s === 'pertinente' || 
 function noterCandidate(c: CandidateDuJeu, m: ModeleAppris, injectable: boolean): CandidateNotee | null {
 	const x = variablesDe(c, m.niveau, m.conf);
 	if (x === null) return null;
-	const iApriori = VARIABLES_DU_NIVEAU[m.niveau].indexOf('apriori');
 	const z = marge(m.r, x);
-	const sansApriori = iApriori === -1 ? z : z - m.r.poids[iApriori]! * x[iApriori]!;
+	// la garde de l'injection : la note sans les variables d'historique (a priori des gestes et de la fiche)
+	const sansApriori = VARIABLES_DU_NIVEAU[m.niveau].reduce((zz, v, j) => (VARIABLES_D_HISTORIQUE.includes(v) ? zz - m.r.poids[j]! * x[j]! : zz), z);
 	return { chemin: c.chemin, z, p: sigmoide(z), pSansApriori: sigmoide(sansApriori), statut: statutNote(c.statut), horsPile: c.horsPile, injectable };
 }
 
@@ -332,6 +387,11 @@ export type RapportDeNiveau = {
 	fiabilite: TrancheFiabilite[];
 	/** Paires implicites des gestes apprises par le modèle final, et laissées faute d'une variable de sa configuration. */
 	implicites: { utilisees: number; ecartees: number };
+	/**
+	 * L'a priori de la fiche : essayé par la sélection (assez de paires où il est non nul), retenu par elle sur tout le jeu, et
+	 * son poids dans le modèle final. Absent d'un rapport d'avant le 29/11/2026.
+	 */
+	aprioriFiche?: { essaye: boolean; retenu: boolean; poids: number };
 	modele: ModeleDeNote;
 };
 
@@ -366,6 +426,8 @@ export type OptionsApprentissage = {
 	implicites?: readonly Implicite[];
 	/** Le réglage d'injection de la mémoire : la note se mesure là où elle injectera ; défaut : seuil de 90 %. */
 	reglage?: ReglageDInjection;
+	/** Essayer l'a priori de la fiche (la sélection emboîtée le retient ou non, par niveau) ; défaut : oui. */
+	aprioriFiche?: boolean;
 };
 
 const mediane = (valeurs: readonly (number | null)[]): number | null => {
@@ -423,25 +485,30 @@ export function validationEmboitee(
 	lambdas: readonly number[],
 	toutesImplicites: readonly Implicite[] = [],
 	reglage: ReglageDInjection = REGLAGE_PAR_DEFAUT,
+	fiche: { aprioriFiche?: boolean } = {},
 ): Tirage & { notes: MessageNote[] } {
 	const plis = plisParSessionMelanges(jeu.messages, PLIS_EXTERIEURS, graine);
 	const notes: MessageNote[] = [];
 	const configurations: string[] = [];
 	let nonConverges = 0;
 	let apprentissages = 0;
+	const aprioriFiche = fiche.aprioriFiche === true;
 	for (let f = 0; f < PLIS_EXTERIEURS; f++) {
-		const apprentissage = jeu.messages.filter((_, i) => plis[i] !== f);
-		const test = jeu.messages.filter((_, i) => plis[i] === f);
-		if (test.length === 0) continue;
-		const implicites = implicitesHors(toutesImplicites, test);
-		const choixSens = choisirConfiguration(jeu, apprentissage, 'sens', { graine: graine * 100 + f, lambdas, implicites }).retenue;
+		if (!jeu.messages.some((_, i) => plis[i] === f)) continue;
+		// l'a priori de la fiche du pli : jamais les jugements des sessions du pli de test
+		const exclues = new Set(jeu.messages.filter((_, i) => plis[i] === f).map((m) => m.session));
+		const pli = aprioriFiche ? avecAprioriFiche(jeu.messages, toutesImplicites, { exclues }) : { messages: jeu.messages, implicites: toutesImplicites };
+		const apprentissage = pli.messages.filter((_, i) => plis[i] !== f);
+		const test = pli.messages.filter((_, i) => plis[i] === f);
+		const implicites = implicitesHors(pli.implicites, test);
+		const choixSens = choisirConfiguration(jeu, apprentissage, 'sens', { graine: graine * 100 + f, lambdas, implicites, aprioriFiche }).retenue;
 		if (choixSens === null) continue;
 		const sens = apprendreModele(apprentissage, 'sens', choixSens, implicites);
 		apprentissages += 1;
 		if (!sens.r.converge) nonConverges += 1;
 		let complets: ModeleAppris | undefined;
 		if (niveau === 'complets') {
-			const choix = choisirConfiguration(jeu, apprentissage, 'complets', { graine: graine * 100 + f, lambdas, requete: choixSens.requete, implicites }).retenue;
+			const choix = choisirConfiguration(jeu, apprentissage, 'complets', { graine: graine * 100 + f, lambdas, requete: choixSens.requete, implicites, aprioriFiche }).retenue;
 			if (choix === null) continue;
 			complets = apprendreModele(apprentissage, 'complets', choix, implicites);
 			apprentissages += 1;
@@ -467,6 +534,7 @@ function apprendreNiveau(
 		graine: 0,
 		lambdas: o.lambdas,
 		implicites: o.implicites,
+		aprioriFiche: o.aprioriFiche,
 		...(niveau === 'complets' && sensFinal !== null ? { requete: sensFinal.conf.requete } : {}),
 	});
 	if (retenue === null || (niveau === 'complets' && sensFinal === null)) {
@@ -474,7 +542,7 @@ function apprendreNiveau(
 		const implicites = { utilisees: 0, ecartees: o.implicites.length };
 		return { rapport: { niveau, retenue: null, pertes: lignes, tirages: [], mediane: null, pirePrecision: null, grille: [], stabilite: [], fiabilite: [], implicites, modele }, final: null };
 	}
-	const tirages = o.graines.map((graine) => validationEmboitee(jeu, niveau, graine, o.lambdas, o.implicites, o.reglage));
+	const tirages = o.graines.map((graine) => validationEmboitee(jeu, niveau, graine, o.lambdas, o.implicites, o.reglage, { aprioriFiche: o.aprioriFiche }));
 	const medianes = medianeDes(tirages.map((t) => t.mesures))!;
 	const pirePrecision = Math.min(...tirages.map((t) => t.mesures.precisionPessimiste ?? 0));
 	const grille = tirages[0]!.grille.map((c, i) => ({ ...medianeDes(tirages.map((t) => t.grille[i]!))!, seuil: c.seuil, seuilPiste: c.seuilPiste }));
@@ -532,6 +600,7 @@ function apprendreNiveau(
 			stabilite: [...compte].sort((a, b) => b[1] - a[1]).map(([configuration, fois]) => ({ configuration, fois })),
 			fiabilite: calibration(tirages[0]!.notes).fiabilite,
 			implicites: { utilisees, ecartees: o.implicites.length - utilisees },
+			aprioriFiche: { essaye: lignes.some((l) => l.avecAprioriFiche === true), retenu: retenue.avecAprioriFiche === true, poids: modele.poids.aprioriFiche ?? 0 },
 			modele,
 		},
 		final,
@@ -547,7 +616,14 @@ export function apprendreNote(jeu: JeuDApprentissage, options: OptionsApprentiss
 		echelle: options.echelle ?? echelleDesSignaux(REGLAGES_PAR_DEFAUT.contexte),
 		implicites: options.implicites ?? [],
 		reglage: options.reglage ?? REGLAGE_PAR_DEFAUT,
+		aprioriFiche: options.aprioriFiche ?? true,
 	};
+	// le modèle final lit l'a priori de la fiche tiré de toutes les sessions (chaque pli de la validation recalcule le sien)
+	if (o.aprioriFiche) {
+		const tout = avecAprioriFiche(jeu.messages, o.implicites);
+		jeu = { ...jeu, messages: tout.messages };
+		o.implicites = tout.implicites;
+	}
 	const sens = apprendreNiveau(jeu, 'sens', o, null);
 	const complets = apprendreNiveau(jeu, 'complets', o, sens.final);
 	const niveaux = NIVEAUX_DE_NOTE.map((n) => (n === 'sens' ? sens.rapport : complets.rapport));

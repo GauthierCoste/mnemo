@@ -20,6 +20,8 @@ export type SignauxBruts = {
 	bm25Relatif: number | null;
 	signalSession: number;
 	apriori: number;
+	/** A priori de la fiche (jugements des autres sessions) ; absent : le banc n'a pas été lu. */
+	aprioriFiche?: number;
 };
 
 /** Médiane ; null pour une liste vide. */

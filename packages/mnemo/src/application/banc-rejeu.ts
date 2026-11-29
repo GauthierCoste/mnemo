@@ -17,6 +17,7 @@ import type { CasContexte, VarianteRequete } from './banc-contexte.ts';
 import type { RequeteJointe } from './banc-extraire.ts';
 import { aprioriDuMessage, candidatesDuBanc, chargerMemoireDuBanc, signauxDuMessage } from './banc-signaux.ts';
 import type { GestesDuBanc, Signaux } from './banc-signaux.ts';
+import { rejouable } from './jugements-du-banc.ts';
 import type { Dependances } from './ports.ts';
 
 export type NiveauBanc = 'complets' | 'sens' | 'ordre';
@@ -312,9 +313,7 @@ export function mesurerJugements(messages: readonly MessageRejoue[], options: Op
 	return { paires, messagesJuges: messages.length, sessions: new Set(messages.map((m) => m.cas.session ?? m.cas.nom)).size, mesures, biais };
 }
 
-/** Un message se rejoue s'il a des candidates, n'est pas sauté, et porte au moins un jugement (ou est marqué silence). */
-export const rejouable = (c: CasContexte): boolean =>
-	c.candidates !== undefined && c.candidates.length > 0 && c.saute !== true && (c.silence || Object.keys(c.jugements ?? {}).length > 0);
+export { rejouable };
 
 /** Silence : marqué, ou toutes les fiches jugées sans aucune pertinente ni indécise. */
 export const estSilence = (c: CasContexte): boolean => {

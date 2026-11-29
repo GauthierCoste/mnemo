@@ -237,6 +237,8 @@ function outils(dep: Dependances, positionCourante: () => Promise<Position>, phr
 					...(modeles === undefined ? {} : { modeles }),
 					position: (await positionCourante()).chemin,
 					message: question,
+					// ses jugements au banc ne comptent pas pour l'a priori de la fiche
+					session: dep.origine?.session ?? null,
 					dejaServies: new Map(serviesLuesEcrites.map((f) => [f.chemin, f.empreinteInjectee])),
 					dejaLues: dejaLuesDe(serviesLuesEcrites),
 					// l'outil peut reproposer une carte déjà proposée : la session la demande explicitement (question de sa part)

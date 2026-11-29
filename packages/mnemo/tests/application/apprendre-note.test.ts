@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { apprendreModele, apprendreNote, choisirConfiguration, jeuDApprentissage, LAMBDAS, noterMessage, validationEmboitee } from '../../src/application/apprendre-note.ts';
+import { apprendreModele, apprendreNote, avecAprioriFiche, choisirConfiguration, jeuDApprentissage, jugementsDesMessages, LAMBDAS, noterMessage, validationEmboitee } from '../../src/application/apprendre-note.ts';
+import { jugementsDesCas } from '../../src/application/jugements-du-banc.ts';
+import { rapportEnTexte } from '../../src/application/rapport-apprentissage.ts';
+import { aprioriDeLaFiche } from '../../src/domaine/apriori-fiche.ts';
 import type { Implicite } from '../../src/application/apprendre-note.ts';
 import type { CandidateAJuger, CasContexte, Jugement } from '../../src/application/banc-contexte.ts';
 import type { Signaux } from '../../src/application/banc-signaux.ts';
@@ -298,5 +301,100 @@ describe('paires implicites des gestes', { timeout: 60_000 }, () => {
 		const sansZ = implicites('hors-banc', 30).map(({ signaux: { cosinusZ: _z, ...s }, ...p }) => ({ ...p, signaux: s }));
 		expect(apprendreModele(jeu.messages, 'sens', conf, sansZ).r).toEqual(apprendreModele(jeu.messages, 'sens', conf).r);
 		expect(apprendreModele(jeu.messages, 'sens', conf, implicites('hors-banc', 30)).r).not.toEqual(apprendreModele(jeu.messages, 'sens', conf).r);
+	});
+});
+
+describe('a priori de la fiche', { timeout: 60_000 }, () => {
+	/**
+	 * Une mémoire où une fiche (`utile.md`) est utile à chaque message de chaque session, et les autres jamais, avec les mêmes
+	 * signaux : seule l'identité de la fiche sépare, ce que l'a priori de la fiche apprend des autres sessions.
+	 */
+	function bancParFiche(sessions: number, messages: number): CasContexte[] {
+		const cas: CasContexte[] = [];
+		for (let si = 0; si < sessions; si++) {
+			for (let r = 1; r <= messages; r++) {
+				const fiches = ['utile.md', ...Array.from({ length: 7 }, (_, i) => `notes/autre-${(si * 3 + r + i) % 25}.md`)];
+				const candidates: CandidateAJuger[] = fiches.map((chemin, i) => ({
+					chemin,
+					titre: chemin,
+					ligne: '',
+					listes: [],
+					signaux: { seule: { logit: -2 + ((i + r) % 3), cosinus: 0.7, cosinusRelatif: ((i * 7 + r) % 5) / 50, cosinusZ: ((i * 7 + r) % 5) / 2, bm25Relatif: ((i + si) % 4) / 4, signalSession: 0, apriori: 0 } },
+				}));
+				const jugements: Record<string, Jugement> = Object.fromEntries(fiches.map((c) => [c, c === 'utile.md' ? 'pertinente' : 'non_pertinente']));
+				const session = `s${String(si).padStart(3, '0')}`;
+				cas.push({ nom: `${session}#${r}`, position: '', message: `message ${r}`, premier: r === 1, attendues: [], interdites: [], silence: false, session, rang: r, horodatageMs: si * 1000 + r, candidates, jugements, gguf: GGUF_DE_TEST });
+			}
+		}
+		return cas;
+	}
+
+	it('chaque message ne lit que les jugements des autres sessions, d’avant lui, hors des sessions exclues', () => {
+		const jeu = jeuDApprentissage(bancParFiche(3, 2), null, INSTALLES);
+		const { messages } = avecAprioriFiche(jeu.messages, []);
+		const de = (session: string, rang: number, chemin = 'utile.md') => messages.find((m) => m.session === session && m.rang === rang)!.candidates.find((c) => c.chemin === chemin)!.signaux.seule!.aprioriFiche;
+		// première session : aucun message d'avant, d'une autre session
+		expect(de('s000', 1)).toBe(0);
+		expect(de('s000', 2)).toBe(0);
+		// deuxième : les 2 messages de s000 (16 jugements dont 2 utiles)
+		expect(de('s001', 1)).toBeCloseTo(aprioriDeLaFiche(2, 2, 2 / 16), 10);
+		// troisième : s000 et s001
+		expect(de('s002', 2)).toBeCloseTo(aprioriDeLaFiche(4, 4, 4 / 32), 10);
+		// s000 exclue (pli de test) : la troisième session ne lit plus que s001
+		const sansS000 = avecAprioriFiche(jeu.messages, [], { exclues: new Set(['s000']) }).messages;
+		expect(sansS000.find((m) => m.session === 's002')!.candidates[0]!.signaux.seule!.aprioriFiche).toBeCloseTo(aprioriDeLaFiche(2, 2, 2 / 16), 10);
+		// une paire implicite lit les autres sessions, sans limite de temps ; sans fiche, elle reste telle quelle
+		const [paire, sansFiche] = avecAprioriFiche(jeu.messages, [
+			{ session: 's000', fiche: 'utile.md', signaux: { cosinusRelatif: 0, bm25Relatif: 0 }, y: true, poids: 1 },
+			{ session: 's000', signaux: { cosinusRelatif: 0, bm25Relatif: 0 }, y: true, poids: 1 },
+		]).implicites;
+		expect(paire!.signaux.aprioriFiche).toBeCloseTo(aprioriDeLaFiche(4, 4, 4 / 32), 10);
+		expect(sansFiche!.signaux.aprioriFiche).toBeUndefined();
+	});
+
+	it('sans fuite : les jugements d’une session ne changent jamais les notes de ses propres messages', () => {
+		const cas = bancParFiche(12, 4);
+		const inverse = cas.map((c) => (c.session !== 's000' ? c : { ...c, jugements: Object.fromEntries(Object.entries(c.jugements!).map(([k, j]) => [k, j === 'pertinente' ? 'non_pertinente' : 'pertinente'])) as Record<string, Jugement> }));
+		const notesDe000 = (c: CasContexte[]) =>
+			validationEmboitee(jeuDApprentissage(c, null, INSTALLES), 'complets', 1, LAMBDAS, [], undefined, { aprioriFiche: true })
+				.notes.filter((n) => n.session === 's000')
+				.flatMap((n) => n.candidates.map((x) => x.p));
+		expect(notesDe000(cas).length).toBeGreaterThan(0);
+		expect(notesDe000(inverse)).toEqual(notesDe000(cas));
+	});
+
+	it('retenu par la sélection quand il sépare, avec son poids (plafonné) ; le rapport le dit', () => {
+		const jeu = jeuDApprentissage(bancParFiche(12, 4), null, INSTALLES);
+		const rapport = apprendreNote(jeu, { date: DATE, graines: [1] });
+		for (const n of rapport.niveaux) {
+			expect(n.aprioriFiche).toMatchObject({ essaye: true, retenu: true });
+			expect(n.aprioriFiche!.poids).toBeGreaterThan(0);
+			expect(n.aprioriFiche!.poids).toBeLessThanOrEqual(1);
+			expect(n.modele.poids.aprioriFiche).toBe(n.aprioriFiche!.poids);
+		}
+		expect(rapportEnTexte(rapport, [])).toMatch(/a priori de la fiche \(jugements des autres sessions\) : retenu, poids \d/);
+		// sans lui (option coupée) : jamais essayé, poids nul
+		const sans = apprendreNote(jeu, { date: DATE, graines: [1], aprioriFiche: false });
+		for (const n of sans.niveaux) expect(n.aprioriFiche).toEqual({ essaye: false, retenu: false, poids: 0 });
+		expect(rapportEnTexte(sans, [])).toContain('a priori de la fiche (jugements des autres sessions) : pas essayé');
+	});
+
+	it('jugementsDesCas : les jugements validés des messages rejouables, indécises et sautés exclus', () => {
+		const [a, b] = bancParFiche(2, 1);
+		const cas: CasContexte[] = [
+			{ ...a!, jugements: { ...a!.jugements, 'notes/autre-1.md': 'indecise' } },
+			{ ...b!, saute: true },
+		];
+		const jugements = jugementsDesCas(cas);
+		expect(jugements.every((j) => j.session === 's000' && j.instantMs === 1)).toBe(true);
+		expect(jugements.filter((j) => j.utile).map((j) => j.fiche)).toEqual(['utile.md']);
+		expect(jugements.some((j) => j.fiche === 'notes/autre-1.md')).toBe(false);
+		expect(jugements).toHaveLength(7);
+		// les mêmes que ceux que l'apprentissage lit
+		const synthetique = banc(SCENARIOS.favorable, 3, 30, 8);
+		const cle = (x: { fiche: string; session: string; instantMs: number; utile: boolean }) => `${x.session}|${x.instantMs}|${x.fiche}|${x.utile}`;
+		const pourLApprentissage = jugementsDesMessages(jeuDApprentissage(synthetique, null, { empreintes: 'garder', installes: { sens: null, reranker: null } }).messages);
+		expect(pourLApprentissage.length).toBeGreaterThan(0);
+		expect(jugementsDesCas(synthetique).map(cle).sort()).toEqual(pourLApprentissage.map(cle).sort());
 	});
 });

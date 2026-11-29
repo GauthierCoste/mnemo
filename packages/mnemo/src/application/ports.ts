@@ -10,6 +10,7 @@ import type { DecisionLot, Lot, LotDecide } from '../domaine/lot.ts';
 import type { CauseNonVerifiee, EtatIndicateur } from '../domaine/refus-outil.ts';
 import type { Geste, GesteCompte, NoteDuGeste, OrigineGeste } from '../domaine/gestes.ts';
 import type { SignauxBruts } from '../domaine/signaux-de-note.ts';
+import type { TableDesJugements } from '../domaine/apriori-fiche.ts';
 import type { CoefficientsNote, IdentiteDesModeles } from '../domaine/modele-de-note.ts';
 import type { TypeSource } from '../domaine/regles.ts';
 import type { FenetreDeContexte, IdMoteur, OutilsDuMoteur, TouchesDuMoteur } from '../domaine/moteurs/moteur.ts';
@@ -305,6 +306,11 @@ export type Dependances = {
 	 * installés, lus à chaque usage. Absent : le module du dépôt, modèles installés inconnus.
 	 */
 	note?: () => NoteChargee;
+	/**
+	 * Jugements validés du banc, pour l'a priori de la fiche (`domaine/apriori-fiche.ts`), relus seulement si le banc a changé ;
+	 * null : banc illisible. Absent : l'a priori de la fiche est inconnu (une note qui le pèse ordonne sans % ni injection).
+	 */
+	aprioriFiche?: () => TableDesJugements | null;
 };
 
 /** Coefficients de la note de confiance et identité des modèles installés (fichiers GGUF du sens et du reranker). */
