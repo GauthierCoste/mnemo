@@ -169,7 +169,7 @@ export const CHAMPS_REGLAGES: readonly ChampReglage[] = [
 		cle: 'entrainement.automatique',
 		groupe: 'entrainement',
 		libelle: 'Réapprentissage automatique de la note',
-		explication: 'Réapprendre la note en fond à partir des gestes (➤, ✗, fiches lues), au plus une fois par jour ; un modèle accepté n’est jamais remplacé par un refusé.',
+		explication: 'Réapprendre la note en fond : une heure après 10 messages jugés, ou une fois par jour à partir des gestes (➤, ✗, fiches lues) ; un modèle accepté n’est jamais remplacé par un refusé.',
 		genre: 'booleen',
 		defaut: true,
 		effet: 'immediat',

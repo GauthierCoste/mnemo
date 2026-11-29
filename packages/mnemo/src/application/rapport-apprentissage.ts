@@ -27,9 +27,10 @@ function mesuresEnTexte(m: MesuresDAcceptation): string {
 export function rapportEnTexte(r: RapportDApprentissage, ecrits: readonly string[]): string {
 	const lignes = [
 		`Apprentissage de la note du ${r.date} : ${r.messages} messages (${r.messagesManuels} étiquetés à la main), ${r.sessions} sessions réelles, ${r.paires.pertinentes} pertinentes / ${r.paires.nonPertinentes} non pertinentes dans la pile`,
-		`  hors de l'apprentissage : ${r.indecises} indécises (comptées fausses si injectées), ${r.empreintesChangees} fiches changées depuis l'extraction ; hors pile : ${r.horsPile.pertinentes} pertinentes / ${r.horsPile.jugees} jugées`,
+		`  hors de l'apprentissage : ${r.indecises} indécises (comptées fausses si injectées)${r.empreintesGardees === true ? '' : `, ${r.empreintesChangees} fiches changées depuis l'extraction`} ; hors pile : ${r.horsPile.pertinentes} pertinentes / ${r.horsPile.jugees} jugées`,
 		`  identité des modèles : ${r.identite.manquante} cas sans identité, ${r.identite.differente} cas d'autres modèles écartés`,
 	];
+	if (r.empreintesGardees === true && r.empreintesChangees > 0) lignes.push(`  ${r.empreintesChangees} fiches jugées changées depuis l'extraction : jugements gardés (signaux figés avec eux)`);
 	if (r.zApproche) lignes.push("  z-score du cosinus approché (écart type des candidates du message) : jamais essayé tant que le banc n'enregistre pas cosinusZ");
 	for (const n of r.niveaux) {
 		const m = n.modele;

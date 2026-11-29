@@ -76,7 +76,7 @@ export const reglages = {
 		'contexte.seuilPiste': 'Seuil des pistes',
 		'contexte.pistesParMessage': 'Pistes proposées',
 		'entrainement.automatique': 'Réapprentissage automatique',
-		'entrainement.automatique.aide': 'en fond, au plus une fois par jour',
+		'entrainement.automatique.aide': 'en fond, après 10 messages jugés ou une fois par jour',
 		'projets.marqueurs': 'Marqueurs de projet',
 		'contexte.similariteRecherche': 'Similarité min.',
 		'contexte.poidsInjection': 'Poids d’une injection à la main',
@@ -153,7 +153,7 @@ export const reglages = {
 		},
 		'entrainement.automatique': {
 			libelle: 'Réapprentissage automatique de la note',
-			explication: 'Réapprendre la note en fond à partir des gestes (➤, ✗, fiches lues), au plus une fois par jour ; un modèle accepté n’est jamais remplacé par un refusé.',
+			explication: 'Réapprendre la note en fond : une heure après 10 messages jugés, ou une fois par jour à partir des gestes (➤, ✗, fiches lues) ; un modèle accepté n’est jamais remplacé par un refusé.',
 		},
 		'archiviste.typesAConfirmer': {
 			libelle: 'Types de fiche à confirmer',

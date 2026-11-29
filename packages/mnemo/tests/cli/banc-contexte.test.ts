@@ -105,8 +105,9 @@ describe('options de mnemo banc contexte', () => {
 		expect(lireOptionsContexte(['--juger'])).toMatchObject({ juger: true });
 		expect(lireOptionsContexte(['--extraire', '--par-session', '10'])).toMatchObject({ parSession: 10 });
 		expect(lireOptionsContexte(['--completer'])).toMatchObject({ completer: true });
-		expect(lireOptionsContexte([])).toMatchObject({ empreintes: 'exclure' });
-		expect(lireOptionsContexte(['--empreintes', 'garder'])).toMatchObject({ empreintes: 'garder' });
+		// par défaut, comme le service : un jugement dont la fiche a changé depuis l'extraction est gardé
+		expect(lireOptionsContexte([])).toMatchObject({ empreintes: 'garder' });
+		expect(lireOptionsContexte(['--empreintes', 'exclure'])).toMatchObject({ empreintes: 'exclure' });
 		expect(lireOptionsContexte(['--gestes', '--json'])).toMatchObject({ gestes: true, json: true });
 		expect(lireOptionsContexte(['--apprendre', '--empreintes', 'garder', '--json'])).toMatchObject({ apprendre: true, empreintes: 'garder', json: true, module: null });
 		expect(lireOptionsContexte(['--apprendre', '--module', 'src/domaine/coefficients-note.ts'])).toMatchObject({ module: 'src/domaine/coefficients-note.ts', depart: false });
@@ -123,6 +124,8 @@ describe('options de mnemo banc contexte', () => {
 		expect(() => lireOptionsContexte(['--completer', '--par-session', '3'])).toThrow('--par-session');
 		expect(() => lireOptionsContexte(['--empreintes', 'oublier'])).toThrow('exclure');
 		expect(() => lireOptionsContexte(['--gestes', '--juger'])).toThrow('--gestes');
+		expect(() => lireOptionsContexte(['--gestes', '--empreintes', 'garder'])).toThrow('--gestes');
+		expect(() => lireOptionsContexte(['--prejuger', '--empreintes', 'garder'])).toThrow('--empreintes');
 		expect(() => lireOptionsContexte(['--apprendre', '--recalculer'])).toThrow('ne vont pas ensemble');
 		expect(() => lireOptionsContexte(['--gestes', '--apprendre'])).toThrow('--gestes');
 		expect(() => lireOptionsContexte(['--module', 'x.ts'])).toThrow('--module');

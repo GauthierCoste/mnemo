@@ -8,10 +8,12 @@
  * 3. aucun calcul de session en cours (hook, affinage d'un classement), ni fini depuis moins de `CALME_APRES_CALCUL_MS` : une
  *    session active en enchaîne d'autres, et l'apprentissage, même dans son fil, prend du processeur ;
  * 4. le dernier apprentissage (manuel ou automatique, réussi ou en échec : historique ; à défaut, la date d'un modèle appris
- *    sur la mémoire, par exemple au terminal) date d'au moins 24 h ;
+ *    sur la mémoire, par exemple au terminal) date d'au moins 1 h (`DELAI_APRES_JUGEMENTS_MS`) ;
  * 5. au moins une paire validée au banc (sans elle, rien ne mesure le nouveau modèle : D1) ;
- * 6. au moins `GESTES_NOUVEAUX_MIN` gestes qui jugent une fiche (➤, lue après une carte, ✗ ici ou toujours) depuis ce dernier
- *    apprentissage (tous depuis toujours, s'il n'y en a pas eu).
+ * 6. de quoi apprendre du nouveau : au moins `MESSAGES_NOUVEAUX_MIN` messages jugés à la page Entraîner depuis ce dernier
+ *    apprentissage (dès 1 h après lui : c'est ce qui fait avancer la mesure, l'utilisateur doit la voir bouger), ou au moins
+ *    `GESTES_NOUVEAUX_MIN` gestes qui jugent une fiche (➤, lue après une carte, ✗ ici ou toujours ; tous depuis toujours, s'il
+ *    n'y en a pas eu) et 24 h depuis ce dernier apprentissage (les gestes seuls n'apprennent qu'à la note, pas à la mesure).
  *
  * Paires implicites (`pairesDesGestes`) : calculées au début de la tâche, sous son exclusion, sur tous les gestes du journal et
  * les classements des messages porteurs (`servis`, moment `message`, une entrée par message : la plus récente, que l'affinage a
@@ -27,7 +29,7 @@
 import type { RapportDApprentissage } from './apprendre-note.ts';
 import type { CasContexte } from './banc-contexte.ts';
 import { progression } from './banc-juger.ts';
-import { ErreurEntrainement } from './entrainement.ts';
+import { ErreurEntrainement, nouveauxDepuis } from './entrainement.ts';
 import type { Entrainement, LigneHistorique } from './entrainement.ts';
 import type { EntreeServie, GesteNote } from './ports.ts';
 import type { Geste } from '../domaine/gestes.ts';
@@ -37,7 +39,10 @@ import { pairesDesGestes } from '../domaine/paires-des-gestes.ts';
 import type { ClassementServi } from '../domaine/paires-des-gestes.ts';
 
 export const DELAI_ENTRE_APPRENTISSAGES_MS = 24 * 60 * 60_000;
+/** Délai d'un réapprentissage dû aux messages jugés à la page Entraîner. */
+export const DELAI_APRES_JUGEMENTS_MS = 60 * 60_000;
 export const GESTES_NOUVEAUX_MIN = 20;
+export const MESSAGES_NOUVEAUX_MIN = 10;
 export const CALME_APRES_CALCUL_MS = 60_000;
 /** Le service vérifie les conditions toutes les 10 minutes, la première fois 5 minutes après son démarrage. */
 export const VERIFICATION_MS = 10 * 60_000;
@@ -59,22 +64,27 @@ export type EtatPourReapprendre = {
 	maintenantMs: number;
 	pairesValidees: number;
 	gestesNouveaux: number;
+	/** Messages jugés au banc depuis le dernier apprentissage (`nouveauxDepuis`). */
+	messagesNouveaux: number;
 };
 
-/** Le motif de l'attente des conditions 1 à 4 (sans lire le banc ni les gestes) ; null : rien n'y fait obstacle. */
-export function attenteImmediate(e: Omit<EtatPourReapprendre, 'pairesValidees' | 'gestesNouveaux'>): string | null {
+/** Le motif de l'attente des conditions 1 à 4 (sans lire le banc ni les gestes ; délai court) ; null : rien n'y fait obstacle. */
+export function attenteImmediate(e: Omit<EtatPourReapprendre, 'pairesValidees' | 'gestesNouveaux' | 'messagesNouveaux'>): string | null {
 	if (!e.actif) return 'réglage coupé';
 	if (e.tacheEnCours) return 'une tâche de l’entraînement est en cours';
 	if (e.calculs.enCours > 0) return 'une session calcule';
 	if (e.maintenantMs - e.calculs.dernierMs < CALME_APRES_CALCUL_MS) return 'une session vient de calculer';
-	if (e.dernierApprentissageMs !== null && e.maintenantMs - e.dernierApprentissageMs < DELAI_ENTRE_APPRENTISSAGES_MS) return 'dernier apprentissage il y a moins de 24 h';
+	if (e.dernierApprentissageMs !== null && e.maintenantMs - e.dernierApprentissageMs < DELAI_APRES_JUGEMENTS_MS) return 'dernier apprentissage il y a moins d’une heure';
 	return null;
 }
 
 /** Le motif de l'attente des conditions 5 et 6 ; null : rien n'y fait obstacle. */
-export function attenteDesDonnees(e: Pick<EtatPourReapprendre, 'pairesValidees' | 'gestesNouveaux'>): string | null {
+export function attenteDesDonnees(e: Pick<EtatPourReapprendre, 'pairesValidees' | 'gestesNouveaux' | 'messagesNouveaux' | 'dernierApprentissageMs' | 'maintenantMs'>): string | null {
 	if (e.pairesValidees === 0) return 'aucun jugement validé au banc';
-	if (e.gestesNouveaux < GESTES_NOUVEAUX_MIN) return `${e.gestesNouveaux} geste(s) nouveau(x), il en faut ${GESTES_NOUVEAUX_MIN}`;
+	if (e.messagesNouveaux >= MESSAGES_NOUVEAUX_MIN) return null;
+	const messages = `${e.messagesNouveaux} message(s) jugé(s) depuis, il en faut ${MESSAGES_NOUVEAUX_MIN}`;
+	if (e.dernierApprentissageMs !== null && e.maintenantMs - e.dernierApprentissageMs < DELAI_ENTRE_APPRENTISSAGES_MS) return `${messages} (ou des gestes, 24 h après le dernier apprentissage)`;
+	if (e.gestesNouveaux < GESTES_NOUVEAUX_MIN) return `${messages}, ou ${GESTES_NOUVEAUX_MIN} gestes : ${e.gestesNouveaux} geste(s) nouveau(x)`;
 	return null;
 }
 
@@ -182,9 +192,11 @@ export async function reapprendreSiPret(p: PortsReapprentissage): Promise<Result
 		const dernier = dernierApprentissage(historique, modeles);
 		const immediate = attenteImmediate({ ...base, dernierApprentissageMs: dernier });
 		if (immediate !== null) return { lance: false, motif: immediate };
-		const pairesValidees = progression(await p.banc()).pairesValidees;
-		const gestesNouveaux = pairesValidees === 0 ? 0 : await p.nombreGestes({ sortes: GESTES_QUI_JUGENT, ...(dernier === null ? {} : { depuisMs: dernier + 1 }) });
-		const donnees = attenteDesDonnees({ pairesValidees, gestesNouveaux });
+		const banc = await p.banc();
+		const pairesValidees = progression(banc).pairesValidees;
+		const messagesNouveaux = nouveauxDepuis(banc, dernier === null ? null : new Date(dernier).toISOString());
+		const gestesNouveaux = pairesValidees === 0 || messagesNouveaux >= MESSAGES_NOUVEAUX_MIN ? 0 : await p.nombreGestes({ sortes: GESTES_QUI_JUGENT, ...(dernier === null ? {} : { depuisMs: dernier + 1 }) });
+		const donnees = attenteDesDonnees({ pairesValidees, gestesNouveaux, messagesNouveaux, dernierApprentissageMs: dernier, maintenantMs: base.maintenantMs });
 		if (donnees !== null) return { lance: false, motif: donnees };
 		const { fin } = await p.entrainement.apprendre({ origine: 'automatique', implicites: (signal) => implicitesDuJournal(p, signal), remplacer: remplacerAutomatiquement });
 		return { lance: true, fin };

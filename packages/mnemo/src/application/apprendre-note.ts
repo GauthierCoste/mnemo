@@ -61,6 +61,8 @@ export type JeuDApprentissage = {
 	messages: MessageDuJeu[];
 	indecises: number;
 	empreintesChangees: number;
+	/** Vrai : les jugements des fiches changées depuis l'extraction sont gardés (sinon exclus). */
+	empreintesGardees: boolean;
 	/** Vrai : au moins un z-score du cosinus a été approché (écart type des cosinus des candidates du message). */
 	zApproche: boolean;
 	/** Vrai : au moins un message a une variante jointe de la requête. */
@@ -136,7 +138,7 @@ export function jeuDApprentissage(
 		}
 		return { session: c.session ?? SESSION_MANUELLE, rang: c.rang ?? 0, silence: estSilence(c), candidates };
 	});
-	return { messages, indecises, empreintesChangees, zApproche, jointe, identite, installes: options.installes };
+	return { messages, indecises, empreintesChangees, empreintesGardees: options.empreintes === 'garder', zApproche, jointe, identite, installes: options.installes };
 }
 
 export type Configuration = { requete: RequeteDeNote; methode: MethodeCosinus; avecApriori: boolean; lambda: number };
@@ -333,6 +335,8 @@ export type RapportDApprentissage = {
 	paires: { pertinentes: number; nonPertinentes: number };
 	indecises: number;
 	empreintesChangees: number;
+	/** Absent dans un rapport d'avant le 29/11/2026 : exclues. */
+	empreintesGardees?: boolean;
 	horsPile: { jugees: number; pertinentes: number };
 	zApproche: boolean;
 	identite: JeuDApprentissage['identite'];
@@ -529,6 +533,7 @@ export function apprendreNote(jeu: JeuDApprentissage, options: OptionsApprentiss
 		paires: { pertinentes: pile.filter((c) => c.statut === 'pertinente').length, nonPertinentes: pile.filter((c) => c.statut === 'non_pertinente').length },
 		indecises: jeu.indecises,
 		empreintesChangees: jeu.empreintesChangees,
+		empreintesGardees: jeu.empreintesGardees,
 		horsPile: { jugees: horsPile.length, pertinentes: horsPile.filter((c) => c.statut === 'pertinente').length },
 		zApproche: jeu.zApproche,
 		identite: jeu.identite,

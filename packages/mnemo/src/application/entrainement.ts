@@ -537,7 +537,8 @@ export function creerEntrainement(p: PortsEntrainement): Entrainement {
 			const apprendreEtEcrire = async (cas: CasContexte[], date: string, signal: AbortSignal): Promise<void> => {
 				const implicites = typeof o.implicites === 'function' ? await o.implicites(signal) : o.implicites;
 				if (signal.aborted) return;
-				const jeu = jeuDApprentissage(cas, await p.note.empreintes(), { empreintes: 'exclure', installes: p.note.installes() });
+				// un jugement dont la fiche a changé depuis l'extraction est gardé : ses signaux sont figés avec lui (décision du 29/11/2026)
+				const jeu = jeuDApprentissage(cas, await p.note.empreintes(), { empreintes: 'garder', installes: p.note.installes() });
 				const rapport = await p.apprenti.apprendre(jeu, { date, echelle: p.note.echelle(), reglage: p.note.reglage(), ...(implicites === undefined ? {} : { implicites }) }, signal);
 				if (signal.aborted) return;
 				await enFileNote(() => enregistrerApprentissage(p, rapport, { date, origine: o.origine, remplacer: o.remplacer }));

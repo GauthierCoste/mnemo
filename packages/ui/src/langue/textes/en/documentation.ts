@@ -68,7 +68,7 @@ export const documentation: Forme<typeof fr> = {
 			['Named notes', 'cards for notes cited per message', '5'],
 			['Manual injection weight', 'bonus for neighbors', '0.25'],
 			['Half-life', 'messages to halve this bonus', '3'],
-			['Automatic retraining', 'score retrained in the background from your feedback, at most once a day', 'yes'],
+			['Automatic retraining', 'score retrained in the background: an hour after 10 judged messages, or once a day from your feedback', 'yes'],
 		],
 		note: 'Without an accepted model: no automatic injection. Without a learned score: leads on the first message and after a manual injection.',
 	},

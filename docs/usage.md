@@ -863,9 +863,10 @@ your gestures. It checks 5 minutes after it starts, then every 10 minutes, and l
 
 - no task of the Train page is under way, and no session is computing (a hook, a refinement), nor finished within
   the last minute;
-- the last learning, by hand or automatic, successful or not, is at least 24 hours old;
 - at least one validated judgement on the bench: gestures alone measure nothing;
-- at least 20 new gestures that judge a note since the last learning.
+- something new to learn from: at least 10 messages judged on the Train page since the last learning (by hand or
+  automatic, successful or not), once that learning is at least an hour old, so that « Toward real results » moves while
+  you judge; or at least 20 new gestures that judge a note, once that learning is at least 24 hours old.
 
 Gestures taken as judgements: ➤ (injected by hand) and a note read by the agent after a lead count as useful; ✗ (set
 aside, here or for good) as not useful; a note in the first 3 of a ranking without any gesture or read in its session as
@@ -1123,7 +1124,7 @@ Benchmarks measure Mnemo on fictitious corpora shipped with it (`packages/mnemo/
   service: the second is refused, and the refusal names the one that holds the file (« Preparing messages »,
   `--juger`…). A lock left by a stopped process is taken over.
 
-  A note changed since the extraction has its judgement left out (`--empreintes garder` to keep it). `--json` also gives
+  A note changed since the extraction keeps its judgement, as on the Train page: its signals were frozen with it (`--empreintes exclure` to leave it out). `--json` also gives
   the judged pairs with their raw signals. Nothing is written to `.mnemo` except these files.
   `mnemo banc contexte --gestes [--json]`: counts of the logged gestures, by kind and by note (no message text).
 - `mnemo banc extraction --reel` and `mnemo banc contradictions --reel`: the archivist run by the real `claude -p` on

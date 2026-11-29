@@ -72,7 +72,7 @@ export const reglages: Forme<typeof fr> = {
 		'contexte.seuilPiste': 'Lead threshold',
 		'contexte.pistesParMessage': 'Leads offered',
 		'entrainement.automatique': 'Automatic retraining',
-		'entrainement.automatique.aide': 'in the background, at most once a day',
+		'entrainement.automatique.aide': 'in the background, after 10 judged messages or once a day',
 		'projets.marqueurs': 'Project markers',
 		'contexte.similariteRecherche': 'Min. similarity',
 		'contexte.poidsInjection': 'Weight of a manual injection',
@@ -149,7 +149,7 @@ export const reglages: Forme<typeof fr> = {
 		},
 		'entrainement.automatique': {
 			libelle: 'Automatic score retraining',
-			explication: 'Retrain the score in the background from your actions (➤, ✗, notes read), at most once a day; an accepted model is never replaced by a rejected one.',
+			explication: 'Retrain the score in the background: an hour after 10 judged messages, or once a day from your actions (➤, ✗, notes read); an accepted model is never replaced by a rejected one.',
 		},
 		'archiviste.typesAConfirmer': {
 			libelle: 'Note types to confirm',

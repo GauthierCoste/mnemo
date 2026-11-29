@@ -71,7 +71,7 @@ export const documentation = {
 			['Fiches nommées', 'cartes de fiches citées par message', '5'],
 			['Poids d’une injection à la main', 'bonus des voisines', '0,25'],
 			['Demi-vie', 'messages pour diviser ce bonus par deux', '3'],
-			['Réapprentissage automatique', 'note réapprise en fond sur les gestes, au plus une fois par jour', 'oui'],
+			['Réapprentissage automatique', 'note réapprise en fond : une heure après 10 messages jugés, ou une fois par jour sur les gestes', 'oui'],
 		],
 		note: 'Sans modèle accepté : aucune injection automatique. Sans note apprise : pistes au premier message et après une injection à la main.',
 	},

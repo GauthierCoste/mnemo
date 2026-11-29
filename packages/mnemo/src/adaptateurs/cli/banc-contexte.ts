@@ -26,13 +26,13 @@ import { prendreVerrouBanc } from './verrou-banc.ts';
 import { trouverRacine } from './racine.ts';
 
 const USAGE_CONTEXTE = [
-	'Usage : mnemo banc contexte [--json] [--recalculer] [--empreintes exclure|garder]',
+	'Usage : mnemo banc contexte [--json] [--recalculer] [--empreintes garder|exclure]',
 	'        mnemo banc contexte --extraire [<session>] [--nombre <n>] [--par-session <n>] [--json]',
 	'        mnemo banc contexte --completer [--json]',
 	'        mnemo banc contexte --juger',
 	'        mnemo banc contexte --prejuger [--nombre <n>] [--json]',
 	'        mnemo banc contexte --gestes [--json]',
-	'        mnemo banc contexte --apprendre [--empreintes exclure|garder] [--module <chemin> [--depart]] [--json]',
+	'        mnemo banc contexte --apprendre [--empreintes garder|exclure] [--module <chemin> [--depart]] [--json]',
 ].join('\n');
 /** Messages extraits par défaut, et au plus par session (variété : 20 sessions au moins pour 120 messages). */
 const NOMBRE_PAR_DEFAUT = 50;
@@ -118,11 +118,14 @@ type Options = {
 	module: string | null;
 	/** Avec `--apprendre --module` : les poids de départ livrés avec Mnemo, seulement le module (rien dans `.mnemo/`). */
 	depart: boolean;
+	/** Jugement d'une fiche changée depuis l'extraction : gardé (par défaut, comme le service) ou exclu. */
 	empreintes: 'exclure' | 'garder';
 };
 
 export function lireOptionsContexte(args: readonly string[]): Options {
-	const o: Options = { json: false, extraire: false, completer: false, session: null, nombre: null, parSession: null, juger: false, prejuger: false, recalculer: false, gestes: false, apprendre: false, module: null, depart: false, empreintes: 'exclure' };
+	const o: Options = { json: false, extraire: false, completer: false, session: null, nombre: null, parSession: null, juger: false, prejuger: false, recalculer: false, gestes: false, apprendre: false, module: null, depart: false, empreintes: 'garder' };
+	// `--empreintes` donné (par défaut : garder, comme le service)
+	let empreintesDonnees = false;
 	const refus = (motif: string) => new ErreurCli(`${motif}\n${USAGE_CONTEXTE}`, 2);
 	const entier = (option: string, valeur: string | undefined): number => {
 		const n = Number(valeur);
@@ -161,17 +164,18 @@ export function lireOptionsContexte(args: readonly string[]): Options {
 			const v = args[k + 1];
 			if (v !== 'exclure' && v !== 'garder') throw refus('--empreintes attend « exclure » ou « garder ».');
 			o.empreintes = v;
+			empreintesDonnees = true;
 			k += 1;
 		} else throw refus(a.startsWith('--') ? `Option inconnue : « ${a} ».` : `Argument inattendu : « ${a} ».`);
 	}
 	if ([o.extraire, o.completer, o.juger, o.prejuger, o.recalculer, o.apprendre].filter(Boolean).length > 1) throw refus('--extraire, --completer, --juger, --prejuger, --recalculer et --apprendre ne vont pas ensemble.');
 	if (o.nombre !== null && !o.extraire && !o.prejuger) throw refus("--nombre ne va qu'avec --extraire ou --prejuger.");
 	if (o.parSession !== null && !o.extraire) throw refus("--par-session ne va qu'avec --extraire.");
-	if (o.prejuger && o.empreintes !== 'exclure') throw refus('--empreintes ne va pas avec --prejuger.');
+	if (o.prejuger && empreintesDonnees) throw refus('--empreintes ne va pas avec --prejuger.');
 	if (o.juger && o.json) throw refus('--juger ne va pas avec --json.');
 	if (o.module !== null && !o.apprendre) throw refus("--module ne va qu'avec --apprendre.");
 	if (o.depart && (!o.apprendre || o.module === null)) throw refus("--depart ne va qu'avec --apprendre --module <chemin>.");
-	if (o.gestes && (o.extraire || o.completer || o.juger || o.prejuger || o.recalculer || o.apprendre || o.empreintes !== 'exclure')) throw refus("--gestes ne va qu'avec --json.");
+	if (o.gestes && (o.extraire || o.completer || o.juger || o.prejuger || o.recalculer || o.apprendre || empreintesDonnees)) throw refus("--gestes ne va qu'avec --json.");
 	return o;
 }
 

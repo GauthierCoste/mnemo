@@ -10,7 +10,9 @@ import {
 	decider,
 	DELAI_ENTRE_APPRENTISSAGES_MS,
 	dernierApprentissage,
+	DELAI_APRES_JUGEMENTS_MS,
 	GESTES_NOUVEAUX_MIN,
+	MESSAGES_NOUVEAUX_MIN,
 	reapprendreSiPret,
 	remplacerAutomatiquement,
 } from '../../src/application/reapprentissage.ts';
@@ -38,6 +40,7 @@ const pret: EtatPourReapprendre = {
 	maintenantMs: MAINTENANT,
 	pairesValidees: 40,
 	gestesNouveaux: GESTES_NOUVEAUX_MIN,
+	messagesNouveaux: 0,
 };
 
 describe('réapprentissage en fond : la décision', () => {
@@ -51,11 +54,16 @@ describe('réapprentissage en fond : la décision', () => {
 		['tâche en cours', { tacheEnCours: true }, 'une tâche de l’entraînement est en cours'],
 		['hook en calcul', { calculs: { enCours: 1, dernierMs: MAINTENANT - HEURE } }, 'une session calcule'],
 		['calcul fini il y a moins d’une minute', { calculs: { enCours: 0, dernierMs: MAINTENANT - CALME_APRES_CALCUL_MS + 1 } }, 'une session vient de calculer'],
-		['dernier apprentissage il y a moins de 24 h', { dernierApprentissageMs: MAINTENANT - DELAI_ENTRE_APPRENTISSAGES_MS + 1 }, 'dernier apprentissage il y a moins de 24 h'],
-		['aucun jugement validé', { pairesValidees: 0 }, 'aucun jugement validé au banc'],
-		['trop peu de gestes nouveaux', { gestesNouveaux: GESTES_NOUVEAUX_MIN - 1 }, '19 geste(s) nouveau(x), il en faut 20'],
+		['dernier apprentissage il y a moins d’une heure', { dernierApprentissageMs: MAINTENANT - DELAI_APRES_JUGEMENTS_MS + 1, messagesNouveaux: 50 }, 'dernier apprentissage il y a moins d’une heure'],
+		['gestes seuls, moins de 24 h', { dernierApprentissageMs: MAINTENANT - DELAI_ENTRE_APPRENTISSAGES_MS + 1, messagesNouveaux: 9 }, '9 message(s) jugé(s) depuis, il en faut 10 (ou des gestes, 24 h après le dernier apprentissage)'],
+		['aucun jugement validé', { pairesValidees: 0, messagesNouveaux: 50 }, 'aucun jugement validé au banc'],
+		['trop peu de gestes nouveaux', { gestesNouveaux: GESTES_NOUVEAUX_MIN - 1 }, '0 message(s) jugé(s) depuis, il en faut 10, ou 20 gestes : 19 geste(s) nouveau(x)'],
 	])('%s : attendre', (_, changement, motif) => {
 		expect(decider({ ...pret, ...changement })).toEqual({ lancer: false, motif });
+	});
+
+	it('messages jugés à la page Entraîner : une heure après le dernier apprentissage suffit, sans geste', () => {
+		expect(decider({ ...pret, dernierApprentissageMs: MAINTENANT - DELAI_APRES_JUGEMENTS_MS, gestesNouveaux: 0, messagesNouveaux: MESSAGES_NOUVEAUX_MIN })).toEqual({ lancer: true });
 	});
 
 	it('aux bornes : 24 h pile et une minute pile de calme suffisent ; aucun calcul jamais vu non plus', () => {
@@ -236,7 +244,7 @@ describe('réapprentissage en fond : la vérification dans le service (ports fac
 		const ligne: LigneHistorique = { date: new Date(depuis).toISOString(), origine: 'manuel', verdicts: { complets: 'refuse', sens: 'refuse' }, remplace: true };
 		const { ports, appels, lectures } = faux({ gestes: [...anciens, ...recents], historique: [ligne] });
 		// 15 lectures après carte seulement (les rétablissements ne jugent pas)
-		expect(await reapprendreSiPret(ports)).toEqual({ lance: false, motif: '15 geste(s) nouveau(x), il en faut 20' });
+		expect(await reapprendreSiPret(ports)).toEqual({ lance: false, motif: '0 message(s) jugé(s) depuis, il en faut 10, ou 20 gestes : 15 geste(s) nouveau(x)' });
 		expect(appels).toEqual([]);
 		// comptés, jamais lus : la vérification ne lit pas le journal
 		expect(lectures.comptes).toHaveLength(1);
@@ -247,12 +255,22 @@ describe('réapprentissage en fond : la vérification dans le service (ports fac
 		['réglage coupé', { actif: false }, 'réglage coupé'],
 		['une tâche en cours', { tache: true }, 'une tâche de l’entraînement est en cours'],
 		['un hook en calcul', { calculs: { enCours: 1, dernierMs: MAINTENANT } }, 'une session calcule'],
-		['appris il y a une heure', { historique: [{ date: new Date(MAINTENANT - HEURE).toISOString(), origine: 'automatique', verdicts: { complets: 'refuse', sens: 'refuse' }, remplace: false }] }, 'dernier apprentissage il y a moins de 24 h'],
+		['appris il y a une demi-heure', { historique: [{ date: new Date(MAINTENANT - HEURE / 2).toISOString(), origine: 'automatique', verdicts: { complets: 'refuse', sens: 'refuse' }, remplace: false }] }, 'dernier apprentissage il y a moins d’une heure'],
+		['appris il y a deux heures, rien de jugé depuis', { historique: [{ date: new Date(MAINTENANT - 2 * HEURE).toISOString(), origine: 'automatique', verdicts: { complets: 'refuse', sens: 'refuse' }, remplace: false }] }, '0 message(s) jugé(s) depuis, il en faut 10 (ou des gestes, 24 h après le dernier apprentissage)'],
 		['banc sans jugement validé', { banc: [{ ...valide, jugements: {} }] }, 'aucun jugement validé au banc'],
 	])('ne lance pas : %s', async (_, o, motif) => {
 		const { ports, appels } = faux(o);
 		expect(await reapprendreSiPret(ports)).toEqual({ lance: false, motif });
 		expect(appels).toEqual([]);
+	});
+
+	it('10 messages jugés à la page Entraîner depuis un apprentissage d’il y a deux heures : lancé, sans compter les gestes', async () => {
+		const ligne: LigneHistorique = { date: new Date(MAINTENANT - 2 * HEURE).toISOString(), origine: 'manuel', verdicts: { complets: 'refuse', sens: 'refuse' }, remplace: true };
+		const juges = Array.from({ length: MESSAGES_NOUVEAUX_MIN }, (_, i): CasContexte => ({ ...valide, nom: `v${i}`, valideLe: new Date(MAINTENANT - HEURE).toISOString() }));
+		const { ports, appels, lectures } = faux({ historique: [ligne], banc: juges, gestes: [] });
+		expect((await reapprendreSiPret(ports)).lance).toBe(true);
+		expect(appels.map((a) => a.origine)).toEqual(['automatique']);
+		expect(lectures.comptes).toEqual([]);
 	});
 
 	it('réglage coupé : rien n’est lu', async () => {

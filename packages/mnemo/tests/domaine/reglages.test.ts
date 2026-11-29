@@ -280,7 +280,7 @@ describe('réglage oui ou non : entrainement.automatique', () => {
 	it('oui par défaut ; lu, modifié et rétabli ; autre chose qu’un booléen refusé (lecture : le défaut et un avertissement)', () => {
 		const champ = CHAMPS_REGLAGES.find((c) => c.cle === 'entrainement.automatique')!;
 		expect(champ).toMatchObject({ genre: 'booleen', defaut: true, groupe: 'entrainement', effet: 'immediat' });
-		expect(champ.explication).toContain('au plus une fois par jour');
+		expect(champ.explication).toContain('une heure après 10 messages jugés');
 		expect(lireReglages({ entrainement: { automatique: false } }).reglages.entrainement.automatique).toBe(false);
 		const lu = lireReglages({ entrainement: { automatique: 'non' } });
 		expect(lu.reglages.entrainement.automatique).toBe(true);
