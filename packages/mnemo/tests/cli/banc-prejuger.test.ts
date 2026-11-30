@@ -130,7 +130,7 @@ describe('commandePrejuger', () => {
 			enCours--;
 			const chemin = /chemin : (\S+)/u.exec(options?.entree ?? '')![1]!;
 			expect(args).toContain('--strict-mcp-config');
-			return { code: 0, sortie: JSON.stringify({ is_error: false, result: JSON.stringify({ jugements: [{ chemin, jugement: 'pertinente', confiance: 0.95, raison: 'oui' }] }) }), erreur: '' };
+			return { code: 0, sortie: JSON.stringify({ type: 'result', is_error: false, result: JSON.stringify({ jugements: [{ chemin, jugement: 'pertinente', confiance: 0.95, raison: 'oui' }] }) }), erreur: '' };
 		};
 		const sortie = vi.spyOn(console, 'log').mockImplementation(() => {});
 		await commandePrejuger(fichier, { nombre: null, json: true, synthese: () => 'courte' }, executer);

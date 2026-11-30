@@ -5,8 +5,8 @@
  * Options vérifiées dans l'aide de Claude Code 2.1.332 (`claude --help`, 26/11/2026) :
  * - `-p, --print` : répond et sort ; sans argument de prompt, le texte est lu sur l'entrée (le message à juger y passe : pas de
  *   limite de longueur de ligne de commande, Windows compris) ;
- * - `--output-format json` : un seul objet JSON (« single result ») ; le texte de la réponse est son champ `result`, et
- *   `is_error` vrai dit une erreur (forme connue de la sortie de Claude Code, non mesurée ici : aucun appel réel) ;
+ * - `--output-format stream-json --verbose` : un événement JSON par ligne, le dernier de type `result` porte `result` et
+ *   `is_error` ; `json` rend un tableau au lieu d'un objet si l'utilisateur a `"verbose": true` dans ses réglages ;
  * - `--tools ""` : « "" for none », aucun outil intégré ; option à plusieurs valeurs, suivie d'une autre option ;
  * - `--strict-mcp-config` sans `--mcp-config` : « Only use MCP servers from --mcp-config » : aucun serveur MCP ;
  * - `--system-prompt` : la consigne du juge remplace celle d'agent de code ;
@@ -35,22 +35,30 @@ const TENTATIVES = 2;
 
 /** Arguments du `claude -p` du juge (après `claude.avant`) ; le message à juger passe sur l'entrée. */
 export function argumentsDuJuge(): string[] {
-	return ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands', '--system-prompt', CONSIGNE_JUGE];
+	return ['-p', '--output-format', 'stream-json', '--verbose', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands', '--system-prompt', CONSIGNE_JUGE];
+}
+
+/** L'événement d'une ligne de `stream-json`, ou null si la ligne n'est pas un objet JSON. */
+function evenementDeLigne(ligne: string): Record<string, unknown> | null {
+	try {
+		const brut: unknown = JSON.parse(ligne);
+		return typeof brut === 'object' && brut !== null && !Array.isArray(brut) ? (brut as Record<string, unknown>) : null;
+	} catch {
+		return null;
+	}
 }
 
 /**
- * Le texte de la réponse dans la sortie de `--output-format json` (champ `result`) ; `ReponseDuJugeIllisible` si la sortie
- * n'a pas cette forme ; `EchecClaudePrint` si Claude Code dit une erreur (`is_error`).
+ * Le texte de la réponse dans la sortie de `--output-format stream-json` : champ `result` du dernier événement de type
+ * `result` ; les autres lignes sont ignorées. `ReponseDuJugeIllisible` sans cet événement ; `EchecClaudePrint` si Claude Code
+ * dit une erreur (`is_error`).
  */
 export function resultatDeClaude(sortie: string): string {
-	let brut: unknown;
-	try {
-		brut = JSON.parse(sortie);
-	} catch {
-		throw new ReponseDuJugeIllisible('sortie de claude -p illisible : JSON attendu.');
-	}
-	if (typeof brut !== 'object' || brut === null || Array.isArray(brut)) throw new ReponseDuJugeIllisible('sortie de claude -p illisible : objet attendu.');
-	const o = brut as Record<string, unknown>;
+	const o = sortie
+		.split(/\r?\n/u)
+		.map(evenementDeLigne)
+		.findLast((e) => e !== null && e['type'] === 'result');
+	if (o === undefined || o === null) throw new ReponseDuJugeIllisible('sortie de claude -p illisible : événement « result » attendu.');
 	if (o['is_error'] === true) throw new EchecClaudePrint(`claude -p a répondu par une erreur : ${extraitDeSortie(typeof o['result'] === 'string' ? o['result'] : '') || 'sans message'}`);
 	if (typeof o['result'] !== 'string') throw new ReponseDuJugeIllisible('sortie de claude -p illisible : champ « result » attendu.');
 	return o['result'];

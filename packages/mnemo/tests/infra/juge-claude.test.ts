@@ -19,8 +19,18 @@ const MESSAGE: MessageAJuger = {
 		{ chemin: 'b.md', titre: 'B', ligne: 'lb', synthese: 'sb' },
 	],
 };
-/** Sortie de `claude -p --output-format json` dont la réponse est `texte`. */
-const sortieJson = (texte: string, extra: Record<string, unknown> = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: texte, ...extra });
+/** Sortie de `claude -p --output-format stream-json --verbose` dont la réponse est `texte`, dans l'ordre relevé sur Claude Code 2.1.332. */
+const sortieFlux = (texte: string, extra: Record<string, unknown> = {}) =>
+	[
+		{ type: 'system', subtype: 'hook_started' },
+		{ type: 'system', subtype: 'hook_response' },
+		{ type: 'system', subtype: 'init' },
+		{ type: 'assistant', message: { content: [{ type: 'text', text: texte }] } },
+		{ type: 'rate_limit_event' },
+		{ type: 'result', subtype: 'success', is_error: false, result: texte, ...extra },
+	]
+		.map((e) => JSON.stringify(e))
+		.join('\n') + '\n';
 const reponse = (elements: { chemin: string; jugement: string; confiance: number; raison?: string }[]) => JSON.stringify({ jugements: elements });
 const DEUX = reponse([
 	{ chemin: 'a.md', jugement: 'pertinente', confiance: 0.9, raison: 'utile' },
@@ -41,14 +51,15 @@ describe('juge Claude : la commande', () => {
 	it('claude -p, sortie JSON, aucun outil, aucun MCP, sans session gardée, consigne en prompt système ; le message sur l\'entrée', async () => {
 		const appels: Appel[] = [];
 		const env = { PATH: '/bin', ANTHROPIC_API_KEY: 'sk-interdite', MNEMO_SESSION: '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed', MNEMO_MOTEUR: 'claude-code', Mnemo_Racine: '/r', OPENAI_API_KEY: 'sk-o' };
-		const propositions = await jugeClaude({ executer: factice([sortieJson(DEUX)], appels), claude: CLAUDE, env, cwd: '/neutre' }).juger(MESSAGE);
+		const propositions = await jugeClaude({ executer: factice([sortieFlux(DEUX)], appels), claude: CLAUDE, env, cwd: '/neutre' }).juger(MESSAGE);
 		expect(propositions).toEqual({ 'a.md': { jugement: 'pertinente', confiance: 0.9, raison: 'utile' }, 'b.md': { jugement: 'non_pertinente', confiance: 0.6, raison: 'non' } });
 		expect(appels).toHaveLength(1);
 		const { commande, args, options } = appels[0]!;
 		expect(commande).toBe('/bin/claude');
 		expect(args).toEqual(['--avant', ...argumentsDuJuge()]);
 		expect(args[1]).toBe('-p');
-		expect(args[args.indexOf('--output-format') + 1]).toBe('json');
+		expect(args[args.indexOf('--output-format') + 1]).toBe('stream-json');
+		expect(args).toContain('--verbose');
 		// `--tools ""` : aucun outil ; l'option qui suit ferme la liste
 		expect(args[args.indexOf('--tools') + 1]).toBe('');
 		expect(args[args.indexOf('--tools') + 2]!.startsWith('--')).toBe(true);
@@ -72,7 +83,7 @@ describe('juge Claude : la commande', () => {
 			vus.push(cwd);
 			expect(existsSync(cwd)).toBe(true);
 			expect(readdirSync(cwd)).toEqual([]);
-			return { code, sortie: sortieJson(DEUX), erreur: 'refus' };
+			return { code, sortie: sortieFlux(DEUX), erreur: 'refus' };
 		};
 		await jugeClaude({ executer: executer(0), claude: CLAUDE, env: {} }).juger(MESSAGE);
 		await jugeClaude({ executer: executer(0), claude: CLAUDE, env: {} }).juger(MESSAGE);
@@ -94,18 +105,22 @@ describe('juge Claude : la commande', () => {
 });
 
 describe('juge Claude : la réponse', () => {
-	it('sortie JSON de claude : champ result ; is_error : échec de claude ; autre forme : illisible', () => {
-		expect(resultatDeClaude(sortieJson('bonjour'))).toBe('bonjour');
-		expect(() => resultatDeClaude(sortieJson('Not logged in', { is_error: true }))).toThrow(EchecClaudePrint);
-		expect(() => resultatDeClaude(sortieJson('Not logged in', { is_error: true }))).toThrow(/erreur : Not logged in/u);
+	it('flux de claude : champ result du dernier événement result, les autres lignes ignorées ; is_error : échec de claude ; sans événement result : illisible', () => {
+		expect(resultatDeClaude(sortieFlux('bonjour'))).toBe('bonjour');
+		expect(resultatDeClaude(`ligne de bruit\n[1]\n${sortieFlux('premier')}${sortieFlux('dernier')}`)).toBe('dernier');
+		expect(resultatDeClaude(sortieFlux('fin de ligne Windows').replaceAll('\n', '\r\n'))).toBe('fin de ligne Windows');
+		expect(() => resultatDeClaude(sortieFlux('Not logged in', { is_error: true }))).toThrow(EchecClaudePrint);
+		expect(() => resultatDeClaude(sortieFlux('Not logged in', { is_error: true }))).toThrow(/erreur : Not logged in/u);
+		expect(() => resultatDeClaude('')).toThrow(/événement « result » attendu/u);
 		expect(() => resultatDeClaude('bonjour')).toThrow(ReponseDuJugeIllisible);
-		expect(() => resultatDeClaude('[1]')).toThrow(ReponseDuJugeIllisible);
-		expect(() => resultatDeClaude('{"type":"result"}')).toThrow(/result/u);
+		expect(() => resultatDeClaude('[{"type":"result","result":"x"}]')).toThrow(ReponseDuJugeIllisible);
+		expect(() => resultatDeClaude('{"type":"system","subtype":"init"}\n{"type":"assistant"}')).toThrow(ReponseDuJugeIllisible);
+		expect(() => resultatDeClaude('{"type":"result"}')).toThrow(/champ « result » attendu/u);
 	});
 
 	it('réponse illisible : redemandée une fois ; illisible deux fois : erreur', async () => {
 		const appels: Appel[] = [];
-		const juge = jugeClaude({ executer: factice([sortieJson('Je ne sais pas.'), sortieJson(`\`\`\`json\n${DEUX}\n\`\`\``)], appels), claude: CLAUDE, env: {} });
+		const juge = jugeClaude({ executer: factice([sortieFlux('Je ne sais pas.'), sortieFlux(`\`\`\`json\n${DEUX}\n\`\`\``)], appels), claude: CLAUDE, env: {} });
 		expect(Object.keys(await juge.juger(MESSAGE))).toEqual(['a.md', 'b.md']);
 		expect(appels).toHaveLength(2);
 		const toujours = jugeClaude({ executer: factice(['pas du JSON']), claude: CLAUDE, env: {} });
@@ -115,10 +130,10 @@ describe('juge Claude : la réponse', () => {
 	it('réponse incomplète : redemandée une fois, la plus complète gardée', async () => {
 		const une = reponse([{ chemin: 'a.md', jugement: 'pertinente', confiance: 0.9 }]);
 		const appels: Appel[] = [];
-		const juge = jugeClaude({ executer: factice([sortieJson(une), sortieJson('{"jugements": []}')], appels), claude: CLAUDE, env: {} });
+		const juge = jugeClaude({ executer: factice([sortieFlux(une), sortieFlux('{"jugements": []}')], appels), claude: CLAUDE, env: {} });
 		expect(await juge.juger(MESSAGE)).toEqual({ 'a.md': { jugement: 'pertinente', confiance: 0.9, raison: '' } });
 		expect(appels).toHaveLength(2);
-		const vide = jugeClaude({ executer: factice([sortieJson('{"jugements": []}')]), claude: CLAUDE, env: {} });
+		const vide = jugeClaude({ executer: factice([sortieFlux('{"jugements": []}')]), claude: CLAUDE, env: {} });
 		await expect(vide.juger(MESSAGE)).rejects.toThrow(/aucune candidate/u);
 	});
 
