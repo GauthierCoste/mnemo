@@ -63,6 +63,7 @@ import {
 	type FilVue,
 	type GitDossierVue,
 	type LienGraphe,
+	type LotAArbitrerVue,
 	type LotVue,
 	type NiveauVue,
 	type RegleVue,
@@ -850,18 +851,18 @@ function creerApiDemo(monde: Monde, connexion: FausseConnexion, o: OptionsDemo):
 		return { chemins };
 	}
 
-	/** Lots d'informations proposés par l'archiviste, en attente ; chaque décision diffuse `lots` (version suivante). */
-	let lots: LotVue[] = lotsDemo(Date.now());
+	/** Lots proposés par l'archiviste (informations, fiches), en attente ; chaque décision diffuse `lots` (version suivante). */
+	let lots: LotAArbitrerVue[] = lotsDemo(Date.now());
 	let versionLots = 0;
 	const VERBES_LOT: Record<LotVue['genre'], string> = { fusionner: 'fusionne', supprimer: 'supprime', confirmer: 'confirme' };
 	/** Comme le service : le lot en attente `id` (404 sinon). */
-	function lotEnAttente(id: string): LotVue {
+	function lotEnAttente(id: string): LotAArbitrerVue {
 		const lot = lots.find((l) => l.id === id);
 		if (!lot) throw new ErreurApi('Lot inconnu ou déjà décidé.', 404);
 		return lot;
 	}
 	/** Comme le service : le lot quitte l'attente, `lots` est diffusé. */
-	function retirerLot(lot: LotVue): void {
+	function retirerLot(lot: LotAArbitrerVue): void {
 		lots = lots.filter((l) => l !== lot);
 		connexion.diffuser({ type: 'lots', version: String(++versionLots) });
 	}
@@ -869,7 +870,7 @@ function creerApiDemo(monde: Monde, connexion: FausseConnexion, o: OptionsDemo):
 	function validerLot(id: string, corps: Record<string, unknown>): ReponseValidationLot {
 		const lot = lotEnAttente(id);
 		// comme le service : une information visée a changé depuis la proposition, le lot est écarté
-		if (lot.perime) {
+		if (lot.genre !== 'supprimer_fiches' && lot.perime) {
 			retirerLot(lot);
 			throw new ErreurApi('Une information visée par le lot a changé depuis sa proposition : lot écarté, demander à l’archiviste de le reproposer.', 409);
 		}
@@ -878,6 +879,11 @@ function creerApiDemo(monde: Monde, connexion: FausseConnexion, o: OptionsDemo):
 		if (lignes.length === 0 || lignes.length !== choisies.length || lignes.some((i) => !lot.lignes.some((l) => l.indice === i))) throw new ErreurApi('Refusé : choix de lignes vide, en double ou hors du lot.', 400);
 		retirerLot(lot);
 		const n = lignes.length;
+		if (lot.genre === 'supprimer_fiches') {
+			const chemins = lot.lignes.filter((l) => lignes.includes(l.indice)).map((l) => l.fiche);
+			memoireChangee(n === 1 ? `mnemo: supprime ${chemins[0]}` : `mnemo: supprime ${n} fiches`, chemins);
+			return { id: lot.id, fiche: '', commit: 'demo', lignes, changements: [] };
+		}
 		memoireChangee(`mnemo: ${VERBES_LOT[lot.genre]} ${n} information${n > 1 ? 's' : ''} ${lot.fiche}`, [lot.fiche]);
 		return { id: lot.id, fiche: lot.fiche, commit: 'demo', lignes, changements: [] };
 	}

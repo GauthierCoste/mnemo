@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ErreurApi } from '../../client/api.ts';
 import { useClient } from '../../client/contexte.tsx';
-import { ROUTES, type FilVue, type LotVue, type ResultatEcriture } from '@mnemo/contrat';
+import { ROUTES, type FilVue, type LotAArbitrerVue, type ResultatEcriture } from '@mnemo/contrat';
 import { demandePour, libellesProposition, type Choix, type Proposition } from '../../archiviste/propositions.ts';
 import { useTextes } from '../../langue/langue.tsx';
 import { titreFiche } from '../../sessions/servis.ts';
@@ -24,7 +24,7 @@ const CLASSES: Record<Proposition['genre'], string | undefined> = { a_confirmer:
  * `memoire`) : c'est le service qui la fait disparaître. Puis les lots d'informations proposés par l'archiviste
  * (`LotAValider`). Sans proposition ni lot, rien n'est rendu (groupe masqué).
  */
-export function Propositions(p: { propositions: readonly Proposition[]; lots: readonly LotVue[]; rechargerLots(): void; fil: FilVue | undefined }): ReactNode {
+export function Propositions(p: { propositions: readonly Proposition[]; lots: readonly LotAArbitrerVue[]; rechargerLots(): void; fil: FilVue | undefined }): ReactNode {
 	const { api } = useClient();
 	const toast = useToast();
 	const annoncer = useAnnonceEcriture();

@@ -1019,7 +1019,9 @@ export type ClaudeDesktopVue = {
 export type ServeurMcpEcriture = { nom: string; commande: string; args: string[]; env: Record<string, string | null> };
 
 /** Genre d'un lot d'informations : fusionner des doublons, supprimer, confirmer (« à confirmer » retiré). */
-export type GenreLotVue = 'fusionner' | 'supprimer' | 'confirmer';
+export type GenreLotDInformationsVue = 'fusionner' | 'supprimer' | 'confirmer';
+/** Genre d'un lot à arbitrer : un lot d'informations, ou `supprimer_fiches` (des fiches entières à supprimer). */
+export type GenreLotVue = GenreLotDInformationsVue | 'supprimer_fiches';
 /** Une ligne d'un lot telle que proposée (ancres nues « f-0001 ») : `{ garder, absorber }` pour fusionner, `{ ancre }` sinon. */
 export type LigneDeLotProposeeVue = { garder: string; absorber: string[] } | { ancre: string };
 /** Une information telle qu'écrite dans la fiche : sa ligne, puis sa citation et ses corroborations ; `lignes` vide : absente. */
@@ -1040,7 +1042,7 @@ export type LigneDeLotVue = { indice: number; ligne: LigneDeLotProposeeVue; avan
  */
 export type LotVue = {
 	id: string;
-	genre: GenreLotVue;
+	genre: GenreLotDInformationsVue;
 	fiche: string;
 	titre: string | null;
 	motif: string;
@@ -1049,10 +1051,40 @@ export type LotVue = {
 	perime: boolean;
 	lignes: LigneDeLotVue[];
 };
-export type ReponseLots = { lots: LotVue[] };
+/**
+ * Une ligne d'un lot de fiches à supprimer : `indice` (à renvoyer dans `lignes` pour la valider), `fiche` (chemin actuel,
+ * suivi par son id ; celui de la proposition si `deja`), `id`, `titre` et `type` (null si `deja`), `portee` et `niveau`
+ * (consigne seulement ; null sinon), `extrait` (synthèse, sinon début du corps, une ligne ; '' si `deja`), `redirection`
+ * (la remplaçante vers laquelle les liens sont réécrits ; `titre` null : elle n'existe pas), `citeePar` (nombre de fiches
+ * qui la citent, du lot comprises), `dependDe` (indices des lignes sans lesquelles elle ne se valide pas), `motif`
+ * (pourquoi elle ne se validerait pas ; null sinon), `deja` (déjà supprimée : rien à appliquer).
+ */
+export type LigneDeFicheVue = {
+	indice: number;
+	fiche: string;
+	id: string;
+	titre: string | null;
+	type: string | null;
+	portee: string | null;
+	niveau: string | null;
+	extrait: string;
+	redirection: { chemin: string; titre: string | null } | null;
+	citeePar: number;
+	dependDe: number[];
+	motif: string | null;
+	deja: boolean;
+};
+/** Un lot de fiches à supprimer proposé par l'archiviste (consignes comprises), en attente de l'utilisateur. */
+export type LotDeFichesVue = { id: string; genre: 'supprimer_fiches'; motif: string; proposeMs: number; session: string | null; lignes: LigneDeFicheVue[] };
+/** Un lot à arbitrer : d'informations (`LotVue`) ou de fiches (`LotDeFichesVue`, genre `supprimer_fiches`). */
+export type LotAArbitrerVue = LotVue | LotDeFichesVue;
+export type ReponseLots = { lots: LotAArbitrerVue[] };
 /** Corps de `lotValider` : indices des lignes cochées (toutes : « Tout valider »). */
 export type DemandeValidationLot = { lignes: number[] };
-/** Lot validé : `lignes` appliquées (triées), `commit`, ce qui a changé ; `avertissements` : réindexation incomplète. */
+/**
+ * Lot validé : `fiche` (celle du lot d'informations ; '' pour un lot de fiches), `lignes` appliquées (triées), `commit`, ce
+ * qui a changé ; `avertissements` : réindexation incomplète, liens réécrits.
+ */
 export type ReponseValidationLot = { id: string; fiche: string; commit: string; lignes: number[]; changements: string[] } & AvecAvertissements;
 export type ReponseRejetLot = { id: string };
 

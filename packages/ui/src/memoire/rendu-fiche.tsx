@@ -209,7 +209,7 @@ function tonDe(mention: string): 'avertissement' | 'succes' | 'neutre' {
 }
 
 /** Lien `[[cible]]` ou `[[cible|alias]]` (`.wl`) ; cible absente : `.wl.x`, et un clic le dit. */
-function LienFiche(p: { ecrit: string; chemin: string | null; ouvrir(chemin: string): void }): ReactNode {
+export function LienFiche(p: { ecrit: string; chemin: string | null; ouvrir(chemin: string): void }): ReactNode {
 	const toast = useToast();
 	const t = useTextes().memoire.rendu;
 	const separateur = p.ecrit.indexOf('|');

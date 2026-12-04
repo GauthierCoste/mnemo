@@ -1,4 +1,4 @@
-import type { GenreLotVue } from '@mnemo/contrat';
+import type { GenreLotDInformationsVue, GenreLotVue } from '@mnemo/contrat';
 import { pluriel } from '../../pluriel.ts';
 
 const nombre = (n: number, un: string, autre: string) => `${n} ${pluriel('fr', n, { un, autre })}`;
@@ -6,7 +6,7 @@ const pourcent = (n: number) => `${n} %`;
 const le = (date: string | null) => (date ? ` le ${date}` : '');
 
 /** Nom de ce que compte un lot, au singulier et au pluriel, avec l'accord de « proposé ». */
-const NOMS_LOT: Record<GenreLotVue, { un: string; autre: string; propose: string; proposes: string }> = {
+const NOMS_LOT: Record<GenreLotDInformationsVue, { un: string; autre: string; propose: string; proposes: string }> = {
 	fusionner: { un: 'doublon', autre: 'doublons', propose: 'proposé', proposes: 'proposés' },
 	supprimer: { un: 'suppression', autre: 'suppressions', propose: 'proposée', proposes: 'proposées' },
 	confirmer: { un: 'confirmation', autre: 'confirmations', propose: 'proposée', proposes: 'proposées' },
@@ -221,14 +221,30 @@ export const archiviste = {
 		avant: 'Avant',
 		apres: 'Après',
 		informationRetiree: 'Information retirée de la fiche.',
-		etiquettes: { fusionner: 'Doublons', supprimer: 'Suppressions', confirmer: 'Confirmations' },
+		etiquettes: { fusionner: 'Doublons', supprimer: 'Suppressions', confirmer: 'Confirmations', supprimer_fiches: 'Fiches à supprimer' },
 		/** « 11 doublons proposés dans Module stocks », « 1 suppression proposée dans … » */
-		intitule: (genre: GenreLotVue, n: number, titre: string) => {
+		intitule: (genre: GenreLotDInformationsVue, n: number, titre: string) => {
 			const nom = NOMS_LOT[genre] ?? { un: genre, autre: genre, propose: 'proposé', proposes: 'proposés' };
 			return `${nombre(n, `${nom.un} ${nom.propose}`, `${nom.autre} ${nom.proposes}`)} dans ${titre}`;
 		},
-		/** « 3 doublons » (fusion), « 2 lignes » (sinon). */
-		compte: (genre: GenreLotVue, n: number) => (genre === 'fusionner' ? nombre(n, 'doublon', 'doublons') : nombre(n, 'ligne', 'lignes')),
+		/** « 3 doublons » (fusion), « 2 fiches » (lot de fiches), « 2 lignes » (sinon). */
+		compte: (genre: GenreLotVue, n: number) =>
+			genre === 'fusionner' ? nombre(n, 'doublon', 'doublons') : genre === 'supprimer_fiches' ? nombre(n, 'fiche', 'fiches') : nombre(n, 'ligne', 'lignes'),
+		/** Lot de fiches à supprimer (consignes comprises). */
+		fiches: {
+			/** « 1 suppression de fiche proposée », « 3 suppressions de fiches proposées » */
+			intitule: (n: number) => (n === 1 ? '1 suppression de fiche proposée' : `${n} suppressions de fiches proposées`),
+			valide: (n: number) => `Lot validé : ${nombre(n, 'fiche supprimée', 'fiches supprimées')}`,
+			consigne: 'Consigne',
+			portee: (portee: string) => `portée ${portee}`,
+			niveau: (niveau: string) => `niveau ${niveau}`,
+			/** Suivi du lien vers la remplaçante : « Remplacée par Symfony ». */
+			remplaceePar: 'Remplacée par',
+			citeePar: (n: number) => `Citée par ${nombre(n, 'fiche', 'fiches')}`,
+			deja: 'Déjà supprimée',
+			aValiderAvec: (titres: readonly string[]) => `À valider avec : ${titres.join(', ')}`,
+			separateur: ' · ',
+		},
 		changement: {
 			supprimee: 'supprimée',
 			confirmee: 'confirmée',

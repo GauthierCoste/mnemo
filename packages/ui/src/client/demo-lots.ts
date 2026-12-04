@@ -1,15 +1,33 @@
 /**
  * Lots d'informations de la démonstration (`?demo`), comme les proposerait l'archiviste : quatre doublons dans Module
  * stocks (trois lignes, dont une qui en absorbe deux), une suppression dans Dépôt SFTP, une confirmation dans Architecture,
- * et un lot périmé (l'information visée dans Export CSV a changé depuis la proposition).
+ * un lot périmé (l'information visée dans Export CSV a changé depuis la proposition), puis un lot de fiches à supprimer :
+ * une consigne remplacée par Symfony, une fiche à valider avec l'épisode qui la cite, une fiche refusée (citée hors du lot,
+ * sans remplaçante) et une fiche déjà supprimée.
  */
-import type { InformationDuLotVue, LotVue } from '@mnemo/contrat';
+import type { InformationDuLotVue, LigneDeFicheVue, LotAArbitrerVue } from '@mnemo/contrat';
 
 const STOCKS = 'projets/erp-saas/Module stocks.md';
 
 const info = (ancre: string, ...lignes: string[]): InformationDuLotVue => ({ ancre, lignes });
 
-export function lotsDemo(maintenant: number): LotVue[] {
+/** Une ligne de fiche : les champs vides d'abord, puis ceux de la ligne. */
+const ligneDeFiche = (indice: number, l: Partial<LigneDeFicheVue> & Pick<LigneDeFicheVue, 'fiche' | 'id'>): LigneDeFicheVue => ({
+	indice,
+	titre: null,
+	type: null,
+	portee: null,
+	niveau: null,
+	extrait: '',
+	redirection: null,
+	citeePar: 0,
+	dependDe: [],
+	motif: null,
+	deja: false,
+	...l,
+});
+
+export function lotsDemo(maintenant: number): LotAArbitrerVue[] {
 	return [
 		{
 			id: 'lot-demo-doublons',
@@ -129,6 +147,52 @@ export function lotsDemo(maintenant: number): LotVue[] {
 					motif: null,
 					deja: false,
 				},
+			],
+		},
+		{
+			id: 'lot-demo-fiches',
+			genre: 'supprimer_fiches',
+			motif: 'Fiches sans usage ou redites ailleurs ; leurs liens sont réécrits vers la fiche qui les remplace.',
+			proposeMs: maintenant - 10 * 60_000,
+			session: null,
+			lignes: [
+				ligneDeFiche(0, {
+					fiche: 'consignes/Contrôleurs fins.md',
+					id: '01JD7Q2M4R8T0V3X5Z7B9C1E43',
+					titre: 'Contrôleurs fins',
+					type: 'consigne',
+					portee: 'stack:symfony',
+					niveau: 'rappelee',
+					extrait: 'Un contrôleur Symfony valide, délègue, répond : aucune requête Doctrine dans un contrôleur.',
+					redirection: { chemin: 'stacks/Symfony.md', titre: 'Symfony' },
+					citeePar: 1,
+				}),
+				ligneDeFiche(1, {
+					fiche: 'personnes/Claire Martin.md',
+					id: '01JD7Q2M4R8T0V3X5Z7B9C1E3Y',
+					titre: 'Claire Martin',
+					type: 'entite',
+					extrait: 'Développeuse indépendante, relit les livraisons de l’api-facturation.',
+					citeePar: 1,
+					dependDe: [2],
+				}),
+				ligneDeFiche(2, {
+					fiche: 'episodes/api-facturation/2026-11-20-dependances.md',
+					id: '01JD7Q2M4R8T0V3X5Z7B9C1E4A',
+					titre: 'Mise à jour des dépendances',
+					type: 'episode',
+					extrait: 'Objectif : mettre à jour les dépendances Composer. Résultat : 12 paquets mis à jour, un changement cassant dans la bibliothèque SFTP.',
+				}),
+				ligneDeFiche(3, {
+					fiche: 'personnes/Inès Roux.md',
+					id: '01JD7Q2M4R8T0V3X5Z7B9C1E3X',
+					titre: 'Inès Roux',
+					type: 'entite',
+					extrait: 'DSI de Logistique Durand, en copie des échanges sur les stocks.',
+					citeePar: 2,
+					motif: 'personnes/Inès Roux.md est encore citée par : clients/logistique-durand/logistique-durand.md, sources/cr-atelier-12-11.md. Donner une `redirection` (la fiche vers laquelle réécrire leurs liens), ou corriger ces liens d’abord.',
+				}),
+				ligneDeFiche(4, { fiche: 'notes/Ancien brouillon.md', id: '01JD7Q2M4R8T0V3X5Z7B9C1E99', deja: true }),
 			],
 		},
 	];
