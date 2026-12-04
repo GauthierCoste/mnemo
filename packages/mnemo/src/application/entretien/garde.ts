@@ -4,12 +4,13 @@ import { analyserFiche } from '../../domaine/fiche.ts';
 
 /**
  * Motif de refus d'une fiche que l'entretien ne touche pas (supprimée, absorbée ou recevant une fusion), sinon null :
- * profil et skills (chemin fixe), consigne (elle ne change qu'avec l'accord de l'utilisateur). `disparait` : la fiche
- * disparaîtrait ; la fiche d'un dossier qui contient d'autres fiches est alors refusée aussi.
+ * profil et skills (chemin fixe), consigne (elle ne change qu'avec l'accord de l'utilisateur ; sa suppression se propose en
+ * lot `supprimer_fiches`). `disparait` : la fiche disparaîtrait ; la fiche d'un dossier qui contient d'autres fiches est
+ * alors refusée aussi.
  */
 export function motifIntouchable(chemin: string, type: string, toutes: Iterable<string>, disparait: boolean): string | null {
 	if (type === 'profil') return `${chemin} est un profil : il se gère avec les profils, pas par l'entretien.`;
-	if (type === 'consigne') return `${chemin} est une consigne : elle ne change qu'avec l'accord de l'utilisateur (\`proposer\`, genre \`modification\` ou \`niveau\`).`;
+	if (type === 'consigne') return `${chemin} est une consigne : elle ne change qu'avec l'accord de l'utilisateur. La modifier : \`proposer\`, genre \`modification\` ou \`niveau\` ; la supprimer : proposer un lot \`supprimer_fiches\` (\`entretenir\`, \`proposer_lot\`) que l'utilisateur valide.`;
 	const fixe = Object.values(DOSSIERS_FIXES).find((d) => cleDeCasse(chemin).startsWith(`${cleDeCasse(d)}/`));
 	if (fixe !== undefined) return `${chemin} est sous ${fixe}/, au chemin fixe : l'entretien n'y touche pas.`;
 	const dossier = positionDeFiche(chemin);

@@ -173,7 +173,8 @@ const SORTS = {
 
 /** Lot enregistré (`proposer_lot`), puis le sort des lots décidés depuis la proposition précédente. */
 export function presenterLotPropose(r: ResultatLotPropose): string {
-	const tete = `Lot ${r.lot} proposé : ${r.genre}, ${r.lignes} ligne(s) dans ${r.fiche}. Rien n'est écrit : l'utilisateur le valide (ou une partie) dans Mnemo.`;
+	const objet = r.genre === 'supprimer_fiches' ? `${r.lignes} fiche(s)` : `${r.lignes} ligne(s) dans ${r.fiche}`;
+	const tete = `Lot ${r.lot} proposé : ${r.genre}, ${objet}. Rien n'est écrit : l'utilisateur le valide (ou une partie) dans Mnemo.`;
 	const sorts = r.decides.map((l) => `- lot ${l.id} (${l.genre}, ${estLotDeFiches(l) ? `${l.lignes.length} fiche(s)` : l.fiche}) : ${SORTS[l.decision.sort]}${l.decision.sort === 'valide' ? `, ${l.decision.lignes.length}/${l.lignes.length} ligne(s), commit ${l.decision.commit}` : ''}`);
 	return borne(neutraliser(sorts.length === 0 ? tete : `${tete}\nLots décidés depuis ta proposition précédente :\n${sorts.join('\n')}`));
 }

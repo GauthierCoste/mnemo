@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { entretenir } from '../../src/application/entretenir.ts';
-import type { DemandeLot } from '../../src/application/entretenir.ts';
+import type { DemandeLotDInformations as DemandeLot } from '../../src/application/entretenir.ts';
 import { LOTS_EN_ATTENTE_MAX, lotsEnAttente, rejeterLot, validerLot } from '../../src/application/lots.ts';
 import { proposer } from '../../src/application/proposer.ts';
 import { presenterLotPropose } from '../../src/application/presenter.ts';
@@ -241,7 +241,7 @@ describe('valider un lot (utilisateur)', () => {
 			.replace('Acme est cliente', 'Acme est bien cliente')
 			.replace('  + src: [[sources/n]] | corroboré 2026-11-10', ['  + src: [[sources/n]] | corroboré 2026-11-10', ...Array.from({ length: 10 }, (_, i) => `- Information ajoutée ${i + 1} | declare | src: utilisateur ^f-00${10 + i}`)].join('\n'));
 		dep.fichiers.set(ACME, change);
-		expect((await lotsEnAttente(dep)).map((l) => l.perime)).toEqual([false]);
+		expect((await lotsEnAttente(dep)).map((l) => ('perime' in l ? l.perime : null))).toEqual([false]);
 		const r = await validerLot(dep, id, [0, 1]);
 		expect(r).toMatchObject({ statut: 'valide', lignes: [0, 1] });
 		const apres = dep.fichiers.get(ACME)!;
@@ -255,9 +255,9 @@ describe('valider un lot (utilisateur)', () => {
 	it('lot enregistré sans empreintes par information (d\'avant) : règle de la fiche entière, un ajout ailleurs le périme', async () => {
 		const dep = memoire();
 		await dep.lots.enregistrer({ id: 'ancien', genre: 'supprimer', fiche: ACME, lignes: [{ ancre: 'f-0005' }], motif: 'm', empreinte: empreinte(dep.fichiers.get(ACME)!), proposeMs: 1, session: null });
-		expect((await lotsEnAttente(dep)).map((l) => l.perime)).toEqual([false]);
+		expect((await lotsEnAttente(dep)).map((l) => ('perime' in l ? l.perime : null))).toEqual([false]);
 		dep.fichiers.set(ACME, `${dep.fichiers.get(ACME)!}- Une nouvelle | declare | src: utilisateur ^f-0009\n`);
-		expect((await lotsEnAttente(dep)).map((l) => l.perime)).toEqual([true]);
+		expect((await lotsEnAttente(dep)).map((l) => ('perime' in l ? l.perime : null))).toEqual([true]);
 		expect(await validerLot(dep, 'ancien', [0])).toMatchObject({ statut: 'perime' });
 		expect(dep.commits).toEqual([]);
 	});
@@ -338,9 +338,9 @@ describe('lots en attente, rejet, sort rendu à l\'archiviste', () => {
 		]);
 		expect(l2!.lignes).toEqual([{ indice: 0, ligne: { ancre: 'f-0005' }, avant: [{ ancre: 'f-0005', lignes: [ligne(5)] }], apres: null, motif: null, deja: false }]);
 		dep.fichiers.set(ACME, `${dep.fichiers.get(ACME)!}\n`);
-		expect((await lotsEnAttente(dep)).map((l) => l.perime)).toEqual([false, false]);
+		expect((await lotsEnAttente(dep)).map((l) => ('perime' in l ? l.perime : null))).toEqual([false, false]);
 		dep.fichiers.set(ACME, dep.fichiers.get(ACME)!.replace('  > « Acme client »', '  > « Acme, client »'));
-		expect((await lotsEnAttente(dep)).map((l) => l.perime)).toEqual([true, false]);
+		expect((await lotsEnAttente(dep)).map((l) => ('perime' in l ? l.perime : null))).toEqual([true, false]);
 	});
 
 	it('rejeter : le lot disparaît, rien n\'est écrit ; l\'archiviste voit le sort de ses lots à sa proposition suivante', async () => {

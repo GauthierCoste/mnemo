@@ -11,8 +11,9 @@ import type { Rubrique } from '../domaine/diagnostic.ts';
 import { LIMITE_PAR_RUBRIQUE } from '../domaine/rapport-diagnostic.ts';
 import { GENRES_DE_PORTEE, PORTEE_GLOBALE } from '../domaine/portee.ts';
 import { FORME_TYPE_FICHE, TYPES_RESERVES } from '../domaine/fiche.ts';
-import { ABSORBEES_MAX, GENRES_LOT_INFORMATIONS, LIGNES_MAX_LOT } from '../domaine/lot.ts';
-import type { GenreLotInformations, LigneDeLot } from '../domaine/lot.ts';
+import { ABSORBEES_MAX, GENRES_LOT, LIGNES_MAX_LOT } from '../domaine/lot.ts';
+import type { GenreLot, GenreLotInformations, LigneDeLot } from '../domaine/lot.ts';
+import type { LigneDeFicheProposee } from './lots-de-fiches.ts';
 
 /**
  * Validation de la FORME des demandes reçues de l'extérieur (serveur MCP : JSON non fiable). Les règles métier (format
@@ -186,7 +187,8 @@ export type ArgumentsDesOutils = {
 	extraire_source: { chemin: string; type?: TypeSource; version_de?: string; apres_proches?: boolean };
 	entretenir: {
 		action: DemandeEntretien['action'];
-		id: string;
+		/** Obligatoire, sauf pour `proposer_lot` de genre `supprimer_fiches` (où il est refusé). */
+		id?: string;
 		redirection?: string;
 		dans?: string;
 		ancien?: string;
@@ -198,8 +200,8 @@ export type ArgumentsDesOutils = {
 		citation?: string;
 		texte?: string;
 		categorie?: string;
-		genre?: GenreLotInformations;
-		lignes?: { ancre?: string; garder?: string; absorber?: string[] }[];
+		genre?: GenreLot;
+		lignes?: { ancre?: string; garder?: string; absorber?: string[]; fiche?: string; redirection?: string }[];
 		motif?: string;
 	};
 };
@@ -219,11 +221,13 @@ const CHAMPS_ENTRETIEN: Record<DemandeEntretien['action'], { requis: readonly st
 	proposer_lot: { requis: ['genre', 'lignes', 'motif'], permis: ['genre', 'lignes', 'motif'] },
 };
 
-/** Une ligne d'un lot (`proposer_lot`) : `{ garder, absorber }` pour fusionner, `{ ancre }` sinon. */
+/** Une ligne d'un lot (`proposer_lot`) : `{ garder, absorber }` pour fusionner, `{ fiche, redirection? }` pour supprimer_fiches, `{ ancre }` sinon. */
 const LIGNE_DE_LOT: Table = {
 	ancre: { sorte: 'chaine', requis: false, description: 'supprimer, confirmer : l\'information visée.' },
 	garder: { sorte: 'chaine', requis: false, description: 'fusionner : l\'information gardée, qui reçoit les sources des absorbées.' },
 	absorber: { sorte: { textes: [1, ABSORBEES_MAX] }, requis: false, description: 'fusionner : les doublons qui disparaissent, leurs sources versées à `garder`.' },
+	fiche: { sorte: 'chaine', requis: false, description: 'supprimer_fiches : chemin de la fiche à supprimer (consigne permise).' },
+	redirection: { sorte: 'chaine', requis: false, description: 'supprimer_fiches : fiche vers laquelle réécrire les liens qui citent `fiche` (obligatoire si une fiche hors du lot la cite).' },
 };
 
 const ID: Champ = { sorte: 'chaine', requis: true, description: 'Identifiant : chemin de fiche, chemin#^ancre d\'une information, chemin#section d\'un passage de fiche, ou chemin#p-… d\'un passage de document.' };
@@ -267,9 +271,9 @@ export const TABLES_ARGUMENTS = {
 		action: {
 			sorte: { choix: ACTIONS_ENTRETIEN },
 			requis: true,
-			description: 'supprimer : la fiche `id` ; fusionner : `id` dans `dans` (informations, sections, relations, alias versés, liens réécrits, `id` supprimée) ; corriger_lien : dans la fiche `id`, `ancien` → `nouveau` ; corroborer : ajoute `source` (et `citation`) à l\'information `ancre` de `id` ; retoucher_information : corrige la forme (`texte`, `categorie`) de l\'information `ancre` de `id`, sans en changer le sens ; deplacer_informations : les informations `ancres` de `id` vers `dans` (liées par un renvoi comprises, liens réécrits) ; proposer_lot : un lot (`genre`, `lignes`, `motif`) d\'informations de `id` à fusionner, supprimer ou confirmer, que l\'utilisateur valide ; rien n\'est écrit avant.',
+			description: 'supprimer : la fiche `id` ; fusionner : `id` dans `dans` (informations, sections, relations, alias versés, liens réécrits, `id` supprimée) ; corriger_lien : dans la fiche `id`, `ancien` → `nouveau` ; corroborer : ajoute `source` (et `citation`) à l\'information `ancre` de `id` ; retoucher_information : corrige la forme (`texte`, `categorie`) de l\'information `ancre` de `id`, sans en changer le sens ; deplacer_informations : les informations `ancres` de `id` vers `dans` (liées par un renvoi comprises, liens réécrits) ; proposer_lot : un lot (`genre`, `lignes`, `motif`) que l\'utilisateur valide, rien n\'est écrit avant : informations de `id` à fusionner, supprimer ou confirmer, ou fiches à supprimer (genre supprimer_fiches, sans `id`, consignes comprises).',
 		},
-		id: { sorte: 'chaine', requis: true, description: 'Chemin de la fiche visée (supprimée, absorbée, dont un lien est corrigé, ou qui porte l\'information).' },
+		id: { sorte: 'chaine', requis: false, description: 'Chemin de la fiche visée (supprimée, absorbée, dont un lien est corrigé, ou qui porte l\'information). Obligatoire, sauf pour proposer_lot de genre supprimer_fiches (les fiches vont dans `lignes`).' },
 		redirection: { sorte: 'chaine', requis: false, description: 'supprimer : fiche vers laquelle réécrire les liens qui citent `id` (obligatoire si elle est citée).' },
 		dans: { sorte: 'chaine', requis: false, description: 'fusionner : fiche qui reçoit le contenu de `id` et garde son chemin ; deplacer_informations : fiche qui reçoit les informations.' },
 		ancien: { sorte: 'chaine', requis: false, description: 'corriger_lien : le lien à corriger, tel qu\'écrit (« sources/doc » ou « [[sources/doc]] »).' },
@@ -281,8 +285,8 @@ export const TABLES_ARGUMENTS = {
 		citation: { sorte: 'chaine', requis: false, description: 'corroborer : passage cité de la source ajoutée (une ligne, 500 caractères au plus).' },
 		texte: { sorte: 'chaine', requis: false, description: 'retoucher_information : le texte corrigé (coquille, nom, ponctuation) ; un nombre, une date, une durée ou un montant changé est refusé : `proposer` avec `remplace`.' },
 		categorie: { sorte: 'chaine', requis: false, description: 'retoucher_information : la nouvelle catégorie ; entrer dans montant, echeance ou perimetre, ou en sortir, est refusé.' },
-		genre: { sorte: { choix: GENRES_LOT_INFORMATIONS }, requis: false, description: 'proposer_lot : fusionner (doublons), supprimer ou confirmer des informations de la fiche `id`. Rien n\'est écrit : l\'utilisateur valide le lot dans Mnemo ; seul lui supprime ou confirme.' },
-		lignes: { sorte: { objets: LIGNE_DE_LOT, nombre: [1, LIGNES_MAX_LOT] }, requis: false, description: 'proposer_lot : fusionner { garder, absorber[] } ; supprimer, confirmer { ancre }. Ancres « f-0001 » ou « ^f-0001 ».' },
+		genre: { sorte: { choix: GENRES_LOT }, requis: false, description: 'proposer_lot : fusionner (doublons), supprimer ou confirmer des informations de la fiche `id` ; supprimer_fiches : supprimer les fiches de `lignes` (consignes comprises), sans `id`. Rien n\'est écrit : l\'utilisateur valide le lot dans Mnemo ; seul lui supprime ou confirme.' },
+		lignes: { sorte: { objets: LIGNE_DE_LOT, nombre: [1, LIGNES_MAX_LOT] }, requis: false, description: 'proposer_lot : fusionner { garder, absorber[] } ; supprimer, confirmer { ancre } (« f-0001 » ou « ^f-0001 ») ; supprimer_fiches { fiche, redirection? }.' },
 		motif: { sorte: 'chaine', requis: false, description: 'proposer_lot : pourquoi ce lot, en une ligne (montré à l\'utilisateur).' },
 	},
 } as const satisfies { readonly [O in OutilSimple]: TableDe<ArgumentsDesOutils[O]> };
@@ -311,7 +315,10 @@ export function validerArguments<O extends OutilSimple>(outil: O, brut: unknown)
 	return r;
 }
 
-/** Demande d'entretien tirée des arguments validés de l'outil : champs de l'action seulement, `id` sans « #… ». */
+/**
+ * Demande d'entretien tirée des arguments validés de l'outil : champs de l'action seulement, `id` sans « #… », obligatoire
+ * sauf pour `proposer_lot` de genre `supprimer_fiches`, où il est refusé (les fiches vont dans `lignes`).
+ */
 export function demandeDEntretien(a: ArgumentsDesOutils['entretenir']): Valide<DemandeEntretien> {
 	const champs = CHAMPS_ENTRETIEN[a.action];
 	for (const nom of CHAMPS_FACULTATIFS_ENTRETIEN) {
@@ -320,34 +327,46 @@ export function demandeDEntretien(a: ArgumentsDesOutils['entretenir']): Valide<D
 	for (const nom of champs.requis) {
 		if ((a as Record<string, unknown>)[nom] === undefined) return { ok: false, motif: `champ « ${nom} » : obligatoire pour l'action ${a.action}.` };
 	}
-	if (a.id.includes('#')) {
+	if (a.action === 'proposer_lot' && a.genre === 'supprimer_fiches') {
+		if (a.id !== undefined) return { ok: false, motif: 'champ « id » : sans objet pour proposer_lot de genre supprimer_fiches (les fiches à supprimer vont dans `lignes`, { fiche, redirection? }).' };
+		const lignes: LigneDeFicheProposee[] = [];
+		for (const [i, l] of a.lignes!.entries()) {
+			if (l.fiche === undefined || l.ancre !== undefined || l.garder !== undefined || l.absorber !== undefined) return { ok: false, motif: `champ « lignes[${i}] » : { fiche, redirection? } attendu pour supprimer_fiches.` };
+			lignes.push({ fiche: l.fiche, ...(l.redirection !== undefined ? { redirection: l.redirection } : {}) });
+		}
+		return { ok: true, valeur: { action: 'proposer_lot', genre: 'supprimer_fiches', lignes, motif: a.motif! } };
+	}
+	const id = a.id;
+	if (id === undefined) return { ok: false, motif: `champ « id » : obligatoire pour l'action ${a.action}.` };
+	if (id.includes('#')) {
 		const champ = a.action === 'deplacer_informations' ? 'ancres' : a.action === 'proposer_lot' ? 'lignes' : a.action === 'corroborer' || a.action === 'retoucher_information' ? 'ancre' : null;
-		return { ok: false, motif: champ !== null ? `« ${a.id} » : la fiche attendue dans \`id\` et ${champ === 'ancre' ? 'l\'information' : 'les informations'} dans \`${champ}\` (sans « #… » dans \`id\`).` : `entretenir vise une fiche entière : « ${a.id} » désigne un élément (sans « #… » attendu).` };
+		return { ok: false, motif: champ !== null ? `« ${id} » : la fiche attendue dans \`id\` et ${champ === 'ancre' ? 'l\'information' : 'les informations'} dans \`${champ}\` (sans « #… » dans \`id\`).` : `entretenir vise une fiche entière : « ${id} » désigne un élément (sans « #… » attendu).` };
 	}
 	switch (a.action) {
 		case 'supprimer':
-			return { ok: true, valeur: { action: 'supprimer', id: a.id, ...(a.redirection !== undefined ? { redirection: a.redirection } : {}) } };
+			return { ok: true, valeur: { action: 'supprimer', id, ...(a.redirection !== undefined ? { redirection: a.redirection } : {}) } };
 		case 'fusionner':
-			return { ok: true, valeur: { action: 'fusionner', id: a.id, dans: a.dans! } };
+			return { ok: true, valeur: { action: 'fusionner', id, dans: a.dans! } };
 		case 'corriger_lien':
-			return { ok: true, valeur: { action: 'corriger_lien', id: a.id, ancien: a.ancien!, nouveau: a.nouveau === undefined || a.nouveau.trim() === '' ? null : a.nouveau } };
+			return { ok: true, valeur: { action: 'corriger_lien', id, ancien: a.ancien!, nouveau: a.nouveau === undefined || a.nouveau.trim() === '' ? null : a.nouveau } };
 		case 'corroborer':
-			return { ok: true, valeur: { action: 'corroborer', id: a.id, ancre: a.ancre!, source: a.source!, ...(a.citation !== undefined ? { citation: a.citation } : {}) } };
+			return { ok: true, valeur: { action: 'corroborer', id, ancre: a.ancre!, source: a.source!, ...(a.citation !== undefined ? { citation: a.citation } : {}) } };
 		case 'retoucher_information':
 			if (a.texte === undefined && a.categorie === undefined) return { ok: false, motif: 'champ « texte » ou « categorie » : au moins un est obligatoire pour l\'action retoucher_information.' };
-			return { ok: true, valeur: { action: 'retoucher_information', id: a.id, ancre: a.ancre!, ...(a.texte !== undefined ? { texte: a.texte } : {}), ...(a.categorie !== undefined ? { categorie: a.categorie } : {}) } };
+			return { ok: true, valeur: { action: 'retoucher_information', id, ancre: a.ancre!, ...(a.texte !== undefined ? { texte: a.texte } : {}), ...(a.categorie !== undefined ? { categorie: a.categorie } : {}) } };
 		case 'deplacer_informations':
-			return { ok: true, valeur: { action: 'deplacer_informations', id: a.id, ancres: a.ancres!, dans: a.dans!, ...(a.titreSiNouvelle !== undefined ? { titreSiNouvelle: a.titreSiNouvelle } : {}) } };
+			return { ok: true, valeur: { action: 'deplacer_informations', id, ancres: a.ancres!, dans: a.dans!, ...(a.titreSiNouvelle !== undefined ? { titreSiNouvelle: a.titreSiNouvelle } : {}) } };
 		case 'proposer_lot': {
 			const lignes: LigneDeLot[] = [];
 			for (const [i, l] of a.lignes!.entries()) {
 				const fusion = a.genre === 'fusionner';
-				if (fusion ? l.garder === undefined || l.absorber === undefined || l.ancre !== undefined : l.ancre === undefined || l.garder !== undefined || l.absorber !== undefined) {
+				const deFiche = l.fiche !== undefined || l.redirection !== undefined;
+				if (deFiche || (fusion ? l.garder === undefined || l.absorber === undefined || l.ancre !== undefined : l.ancre === undefined || l.garder !== undefined || l.absorber !== undefined)) {
 					return { ok: false, motif: `champ « lignes[${i}] » : ${fusion ? '{ garder, absorber } attendu pour fusionner' : `{ ancre } attendu pour ${a.genre!}`}.` };
 				}
 				lignes.push(fusion ? { garder: l.garder!, absorber: l.absorber! } : { ancre: l.ancre! });
 			}
-			return { ok: true, valeur: { action: 'proposer_lot', id: a.id, genre: a.genre!, lignes, motif: a.motif! } };
+			return { ok: true, valeur: { action: 'proposer_lot', id, genre: a.genre as GenreLotInformations, lignes, motif: a.motif! } };
 		}
 	}
 }

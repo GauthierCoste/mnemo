@@ -3,7 +3,7 @@ import { WebSocket } from 'ws';
 import { ROUTES } from '@mnemo/contrat';
 import type { MessageServeur, ReponseLots, ReponseRejetLot, ReponseValidationLot } from '@mnemo/contrat';
 import { entretenir } from '../../src/application/entretenir.ts';
-import type { DemandeLot } from '../../src/application/entretenir.ts';
+import type { DemandeLotDInformations as DemandeLot } from '../../src/application/entretenir.ts';
 import { appeler, jusqua, serviceFaux } from '../aides/service-faux.ts';
 import type { ContexteService } from '../aides/service-faux.ts';
 import { ligne, remplir } from '../aides/memoire-lots.ts';
