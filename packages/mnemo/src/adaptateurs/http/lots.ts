@@ -29,10 +29,7 @@ export function routesLots(dep: Dependances, diffuser: (m: MessageServeur) => vo
 		{
 			methode: 'GET',
 			chemin: ROUTES.lots,
-			action: async () => {
-				const lots = await lotsEnAttente(dep);
-				return { statut: 200, corps: { lots } satisfies ReponseLots };
-			},
+			action: async () => ({ statut: 200, corps: { lots: await lotsEnAttente(dep) } satisfies ReponseLots }),
 		},
 		{
 			methode: 'POST',
