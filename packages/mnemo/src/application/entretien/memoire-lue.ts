@@ -20,11 +20,20 @@ export type MemoireLue = {
 
 export async function lireLaMemoire(dep: Dependances): Promise<MemoireLue> {
 	const textes = new Map<string, string>();
-	const nommees: FicheNommee[] = [];
 	for (const chemin of await dep.coffre.toutesLesFiches()) {
 		const texte = await dep.coffre.lire(chemin);
-		if (texte === null) continue;
-		textes.set(chemin, texte);
+		if (texte !== null) textes.set(chemin, texte);
+	}
+	return memoireDe(textes);
+}
+
+/**
+ * La mémoire faite de ces textes (chemin → texte), sans lire le disque : sert aussi à suivre un état en mémoire qui
+ * évolue (des fiches retirées, des liens réécrits) avant de l'écrire.
+ */
+export function memoireDe(textes: ReadonlyMap<string, string>): MemoireLue {
+	const nommees: FicheNommee[] = [];
+	for (const [chemin, texte] of textes) {
 		const { fiche } = analyserFiche(chemin, texte);
 		nommees.push({ chemin, titre: fiche.titre, alias: fiche.alias });
 	}

@@ -126,8 +126,13 @@ export async function lireFicheExistante(dep: Dependances, chemin: string): Prom
  * de lire une fiche existante.
  */
 export async function cheminExistant(dep: Dependances, chemin: string): Promise<string | null> {
+	return varianteDeCasse(await dep.coffre.toutesLesFiches(), chemin);
+}
+
+/** `cheminExistant` parmi des chemins déjà connus (un état en mémoire). */
+export function varianteDeCasse(chemins: Iterable<string>, chemin: string): string | null {
 	const cle = cleDeCasse(chemin);
-	const existant = (await dep.coffre.toutesLesFiches()).find((e) => e !== chemin && cleDeCasse(e) === cle);
+	const existant = [...chemins].find((e) => e !== chemin && cleDeCasse(e) === cle);
 	return existant === undefined ? null : `La fiche ${chemin} existe déjà sous le nom ${existant} : utiliser ce chemin.`;
 }
 
