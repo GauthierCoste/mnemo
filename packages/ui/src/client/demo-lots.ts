@@ -177,11 +177,11 @@ export function lotsDemo(maintenant: number): LotAArbitrerVue[] {
 					dependDe: [2],
 				}),
 				ligneDeFiche(2, {
-					fiche: 'episodes/api-facturation/2026-11-20-dependances.md',
+					fiche: 'projets/api-facturation/Ancienne procédure SFTP.md',
 					id: '01JD7Q2M4R8T0V3X5Z7B9C1E4A',
-					titre: 'Mise à jour des dépendances',
-					type: 'episode',
-					extrait: 'Objectif : mettre à jour les dépendances Composer. Résultat : 12 paquets mis à jour, un changement cassant dans la bibliothèque SFTP.',
+					titre: 'Ancienne procédure SFTP',
+					type: 'sujet',
+					extrait: 'Dépôt manuel des factures sur le serveur SFTP, remplacé par l’envoi automatique.',
 				}),
 				ligneDeFiche(3, {
 					fiche: 'personnes/Inès Roux.md',
