@@ -1,4 +1,5 @@
 // Lots d'informations proposés par l'archiviste, validés par l'utilisateur. Pur, sans module `node:`.
+// Un lot est soit un lot d'informations (ici), soit un lot de fiches à supprimer (`lot-de-fiches.ts`).
 import { confianceActuelle, ajouterSource, TYPES_SANS_PLAFOND } from './confiance-cumulee.ts';
 import { confirmerFait } from './confirmation.ts';
 import { ecrireFait, faitsEgaux, lireFait, LONGUEUR_MAX_CITATION, LONGUEUR_MAX_FAIT } from './fait.ts';
@@ -6,11 +7,16 @@ import type { Corroboration, Fait } from './fait.ts';
 import { retenirPlusHauteAncre } from './fiche.ts';
 import type { Fiche, LigneDeFait } from './fiche.ts';
 import { empreinte } from './empreinte.ts';
+import type { LotDeFiches } from './lot-de-fiches.ts';
 import { ancreDeLigneBrute, renvoisDeLigneBrute } from './renumerotation.ts';
 import { confiance } from './regles.ts';
 import type { Regles, TypeSource } from './regles.ts';
 
-export const GENRES_LOT = ['fusionner', 'supprimer', 'confirmer'] as const;
+/** Genres des lots d'informations (une fiche, des ancres). */
+export const GENRES_LOT_INFORMATIONS = ['fusionner', 'supprimer', 'confirmer'] as const;
+export type GenreLotInformations = (typeof GENRES_LOT_INFORMATIONS)[number];
+/** Tous les genres de lot : ceux d'informations, puis `supprimer_fiches` (`LotDeFiches`). */
+export const GENRES_LOT = [...GENRES_LOT_INFORMATIONS, 'supprimer_fiches'] as const;
 export type GenreLot = (typeof GENRES_LOT)[number];
 
 /** `fusionner` : `garder` reçoit les sources des `absorber`, qui disparaissent ; `supprimer`, `confirmer` : l'information `ancre`. */
@@ -23,13 +29,13 @@ export const ABSORBEES_MAX = 50;
 export const MOTIF_MAX_LOT = 500;
 
 /**
- * Un lot proposé : `empreinte` du texte de la fiche à la proposition, `empreintes` de chaque information visée à la
+ * Un lot d'informations proposé : `empreinte` du texte de la fiche à la proposition, `empreintes` de chaque information visée à la
  * proposition (ancre → `empreinteDInformation` ; absent : lot enregistré avant elles, jugé sur l'empreinte de la fiche entière),
  * `session` qui l'a proposé (null : hors session Mnemo). Les ancres sont nues (`f-0001`).
  */
-export type Lot = {
+export type LotDInformations = {
 	id: string;
-	genre: GenreLot;
+	genre: GenreLotInformations;
 	fiche: string;
 	lignes: LigneDeLot[];
 	motif: string;
@@ -38,6 +44,12 @@ export type Lot = {
 	proposeMs: number;
 	session: string | null;
 };
+
+/** Un lot proposé : d'informations (une fiche) ou de fiches à supprimer. */
+export type Lot = LotDInformations | LotDeFiches;
+
+/** Le lot est-il un lot de fiches à supprimer (et non d'informations) ? */
+export const estLotDeFiches = (lot: Lot): lot is LotDeFiches => lot.genre === 'supprimer_fiches';
 
 /**
  * Sort d'un lot décidé : `valide` (`lignes` : indices appliqués, `commit`), `rejete` par l'utilisateur, `perime` (une
@@ -91,7 +103,7 @@ export function empreintesDesInformations(lignes: readonly LigneDeLot[], faits: 
  * La ligne est-elle déjà dans l'état que le lot vise, sans lui ? `confirmer` : l'information est là, vivante et plus à
  * confirmer ; `supprimer` : elle n'est plus dans la fiche ; `fusionner` : la gardée est là et les absorbées n'y sont plus.
  */
-export function ligneDejaAppliquee(genre: GenreLot, ligne: LigneDeLot, faits: readonly LigneDeFait[]): boolean {
+export function ligneDejaAppliquee(genre: GenreLotInformations, ligne: LigneDeLot, faits: readonly LigneDeFait[]): boolean {
 	if ('ancre' in ligne) {
 		const fait = faitDe(faits, ligne.ancre);
 		return genre === 'supprimer' ? fait === undefined : fait !== undefined && !fait.barre && !fait.aConfirmer;
@@ -100,7 +112,7 @@ export function ligneDejaAppliquee(genre: GenreLot, ligne: LigneDeLot, faits: re
 }
 
 /** Toutes les lignes du lot sont déjà dans l'état visé (`ligneDejaAppliquee`) : il n'a plus d'objet. Faux sans fiche lisible. */
-export function lotDejaApplique(lot: Pick<Lot, 'genre' | 'lignes'>, faits: readonly LigneDeFait[] | null): boolean {
+export function lotDejaApplique(lot: Pick<LotDInformations, 'genre' | 'lignes'>, faits: readonly LigneDeFait[] | null): boolean {
 	return faits !== null && lot.lignes.every((l) => ligneDejaAppliquee(lot.genre, l, faits));
 }
 
@@ -112,7 +124,7 @@ export function lotDejaApplique(lot: Pick<Lot, 'genre' | 'lignes'>, faits: reado
  * comme le lot le voulait ; un lot dont toutes les lignes le sont n'est pas périmé mais déjà appliqué (`lotDejaApplique`).
  * Lot sans `empreintes` (enregistré avant elles) : périmé dès que le texte de la fiche a changé.
  */
-export function lotPerime(lot: Pick<Lot, 'genre' | 'lignes' | 'empreinte' | 'empreintes'>, texte: string | null, faits: readonly LigneDeFait[] | null): boolean {
+export function lotPerime(lot: Pick<LotDInformations, 'genre' | 'lignes' | 'empreinte' | 'empreintes'>, texte: string | null, faits: readonly LigneDeFait[] | null): boolean {
 	if (texte === null) return true;
 	if (lotDejaApplique(lot, faits)) return false;
 	if (lot.empreintes === undefined) return empreinte(texte) !== lot.empreinte;
@@ -131,7 +143,7 @@ export function lotPerime(lot: Pick<Lot, 'genre' | 'lignes' | 'empreinte' | 'emp
  * une absorbée refusée ; `confirmer` : information vivante et à confirmer. Une ligne illisible qui renvoie à une
  * information retirée est refusée (elle ne se réécrit pas).
  */
-export function motifDesLignes(genre: GenreLot, lignes: readonly LigneDeLot[], faits: readonly LigneDeFait[]): string | null {
+export function motifDesLignes(genre: GenreLotInformations, lignes: readonly LigneDeLot[], faits: readonly LigneDeFait[]): string | null {
 	if (lignes.length === 0) return 'Le lot est vide : au moins une ligne attendue.';
 	if (lignes.length > LIGNES_MAX_LOT) return `Le lot a ${lignes.length} lignes, ${LIGNES_MAX_LOT} au plus : le découper.`;
 	const illisibles = new Set<string>();
@@ -238,7 +250,7 @@ function verser(gardee: Fait, absorbee: Fait, sourcesGardee: SourceConnue[], sou
  * (`+ src: … | corroboré …`) dans `LONGUEUR_MAX_FAIT` et sa citation dans `LONGUEUR_MAX_CITATION`, comme `corroborer`
  * (les autres lignes d'une information ne sont pas bornées : son texte l'est à l'écriture, ses mentions non).
  */
-export function appliquerLot(fiche: Fiche, genre: GenreLot, lignes: readonly LigneDeLot[], ctx: ContexteLot): LotApplique | { motif: string } {
+export function appliquerLot(fiche: Fiche, genre: GenreLotInformations, lignes: readonly LigneDeLot[], ctx: ContexteLot): LotApplique | { motif: string } {
 	const motif = motifDesLignes(genre, lignes, fiche.faits);
 	if (motif !== null) return { motif };
 	const suivies = new Map<string, string>();

@@ -11,8 +11,8 @@ import type { Rubrique } from '../domaine/diagnostic.ts';
 import { LIMITE_PAR_RUBRIQUE } from '../domaine/rapport-diagnostic.ts';
 import { GENRES_DE_PORTEE, PORTEE_GLOBALE } from '../domaine/portee.ts';
 import { FORME_TYPE_FICHE, TYPES_RESERVES } from '../domaine/fiche.ts';
-import { ABSORBEES_MAX, GENRES_LOT, LIGNES_MAX_LOT } from '../domaine/lot.ts';
-import type { GenreLot, LigneDeLot } from '../domaine/lot.ts';
+import { ABSORBEES_MAX, GENRES_LOT_INFORMATIONS, LIGNES_MAX_LOT } from '../domaine/lot.ts';
+import type { GenreLotInformations, LigneDeLot } from '../domaine/lot.ts';
 
 /**
  * Validation de la FORME des demandes reçues de l'extérieur (serveur MCP : JSON non fiable). Les règles métier (format
@@ -198,7 +198,7 @@ export type ArgumentsDesOutils = {
 		citation?: string;
 		texte?: string;
 		categorie?: string;
-		genre?: GenreLot;
+		genre?: GenreLotInformations;
 		lignes?: { ancre?: string; garder?: string; absorber?: string[] }[];
 		motif?: string;
 	};
@@ -281,7 +281,7 @@ export const TABLES_ARGUMENTS = {
 		citation: { sorte: 'chaine', requis: false, description: 'corroborer : passage cité de la source ajoutée (une ligne, 500 caractères au plus).' },
 		texte: { sorte: 'chaine', requis: false, description: 'retoucher_information : le texte corrigé (coquille, nom, ponctuation) ; un nombre, une date, une durée ou un montant changé est refusé : `proposer` avec `remplace`.' },
 		categorie: { sorte: 'chaine', requis: false, description: 'retoucher_information : la nouvelle catégorie ; entrer dans montant, echeance ou perimetre, ou en sortir, est refusé.' },
-		genre: { sorte: { choix: GENRES_LOT }, requis: false, description: 'proposer_lot : fusionner (doublons), supprimer ou confirmer des informations de la fiche `id`. Rien n\'est écrit : l\'utilisateur valide le lot dans Mnemo ; seul lui supprime ou confirme.' },
+		genre: { sorte: { choix: GENRES_LOT_INFORMATIONS }, requis: false, description: 'proposer_lot : fusionner (doublons), supprimer ou confirmer des informations de la fiche `id`. Rien n\'est écrit : l\'utilisateur valide le lot dans Mnemo ; seul lui supprime ou confirme.' },
 		lignes: { sorte: { objets: LIGNE_DE_LOT, nombre: [1, LIGNES_MAX_LOT] }, requis: false, description: 'proposer_lot : fusionner { garder, absorber[] } ; supprimer, confirmer { ancre }. Ancres « f-0001 » ou « ^f-0001 ».' },
 		motif: { sorte: 'chaine', requis: false, description: 'proposer_lot : pourquoi ce lot, en une ligne (montré à l\'utilisateur).' },
 	},

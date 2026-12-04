@@ -5,7 +5,9 @@ import type { ActionSurFiche, Affinage, Classe, EcarteeToujours, EntreeServie, E
 import { couperClassement } from '../domaine/couper-classement.ts';
 import { noteDeLigne, origineDe } from '../domaine/gestes.ts';
 import type { Geste, NoteDuGeste, OrigineGeste } from '../domaine/gestes.ts';
-import type { DecisionLot, Lot, LotDecide } from '../domaine/lot.ts';
+import { estLotDeFiches } from '../domaine/lot.ts';
+import type { DecisionLot, Lot, LotDecide, LotDInformations } from '../domaine/lot.ts';
+import type { LotDeFiches } from '../domaine/lot-de-fiches.ts';
 import type { RaisonMuet } from '../domaine/message-muet.ts';
 import { autreOutilQueLeDialogue, etatApres } from '../domaine/session.ts';
 import type { ArretAttendu, CauseArret, EtatSession, EvenementHook, Session } from '../domaine/session.ts';
@@ -97,7 +99,8 @@ CREATE TABLE IF NOT EXISTS injections_manuelles (
 
 /**
  * Lots d'informations proposés par l'archiviste (`lignes`, `empreintes`, `decision` en JSON ; `decision` null : en
- * attente) ; ajoutés en version 11, `empreintes` (de chaque information visée ; null : lot d'avant) en version 16.
+ * attente) ; ajoutés en version 11, `empreintes` (de chaque information visée ; null : lot d'avant) en version 16. Un lot
+ * de fiches (genre `supprimer_fiches`) y vit aussi : `fiche` et `empreinte` à `''`, `empreintes` null.
  */
 const SCHEMA_LOTS = `
 CREATE TABLE IF NOT EXISTS lots (
@@ -497,22 +500,28 @@ function preparer(chemin: string, attente: Attente): DatabaseSync {
 /** Lots décidés gardés (pour que l'archiviste voie leur sort) ; au-delà, les plus anciens sont oubliés. */
 const LOTS_DECIDES_GARDES = 200;
 
+/** Le lot d'une ligne de la table, selon son genre : un lot de fiches n'a ni fiche ni empreinte (colonnes à `''`). */
 function ligneVersLot(l: Ligne): Lot {
+	const id = l.id as string;
+	const motif = l.motif as string;
+	const proposeMs = l.propose_ms as number;
+	const session = (l.session as string | null) ?? null;
+	if (l.genre === 'supprimer_fiches') return { id, genre: 'supprimer_fiches', lignes: JSON.parse(l.lignes as string) as LotDeFiches['lignes'], motif, proposeMs, session };
 	return {
-		id: l.id as string,
-		genre: l.genre as Lot['genre'],
+		id,
+		genre: l.genre as LotDInformations['genre'],
 		fiche: l.fiche as string,
-		lignes: JSON.parse(l.lignes as string) as Lot['lignes'],
-		motif: l.motif as string,
+		lignes: JSON.parse(l.lignes as string) as LotDInformations['lignes'],
+		motif,
 		empreinte: l.empreinte as string,
 		...(typeof l.empreintes === 'string' ? { empreintes: JSON.parse(l.empreintes) as Record<string, string> } : {}),
-		proposeMs: l.propose_ms as number,
-		session: (l.session as string | null) ?? null,
+		proposeMs,
+		session,
 	};
 }
 
 /**
- * Lots d'informations dans `etat.sqlite` à ce chemin (le même fichier que l'état des sessions, ouvert à part : un serveur
+ * Lots (d'informations, de fiches) dans `etat.sqlite` à ce chemin (le même fichier que l'état des sessions, ouvert à part : un serveur
  * MCP enregistre, le service décide). Mêmes attentes sur une base occupée que `ouvrirEtat`.
  */
 export function ouvrirLots(chemin: string): Lots {
@@ -522,10 +531,15 @@ export function ouvrirLots(chemin: string): Lots {
 	const ecrire = <T>(travail: () => T): T => transaction(base, ATTENTE_PAR_DEFAUT, travail);
 	return {
 		async enregistrer(lot) {
+			// un lot de fiches n'a ni fiche unique ni empreinte : colonnes à '' (pas de migration)
+			const deFiches = estLotDeFiches(lot);
+			const fiche = deFiches ? '' : lot.fiche;
+			const empreinte = deFiches ? '' : lot.empreinte;
+			const empreintes = deFiches || lot.empreintes === undefined ? null : JSON.stringify(lot.empreintes);
 			ecrire(() => {
 				base
 					.prepare('INSERT INTO lots (id, genre, fiche, lignes, motif, empreinte, empreintes, propose_ms, session) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-					.run(lot.id, lot.genre, lot.fiche, JSON.stringify(lot.lignes), lot.motif, lot.empreinte, lot.empreintes === undefined ? null : JSON.stringify(lot.empreintes), lot.proposeMs, lot.session);
+					.run(lot.id, lot.genre, fiche, JSON.stringify(lot.lignes), lot.motif, empreinte, empreintes, lot.proposeMs, lot.session);
 			});
 		},
 		async enAttente() {
