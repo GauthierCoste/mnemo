@@ -35,6 +35,8 @@ function titreDe(rubrique: Rubrique, seuilRappel: number): string {
 			return `Catégories rares (${SEUIL_CATEGORIE_RARE} emplois au plus)`;
 		case 'nom_titre':
 			return 'Nom de fichier différent du titre';
+		case 'consignes_sans_lieu':
+			return 'Consignes sans lieu (portée que nul lieu ne déclare : jamais injectées)';
 		case 'lots_en_attente':
 			return 'Lots proposés en attente de l\'utilisateur';
 	}

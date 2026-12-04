@@ -968,7 +968,8 @@ without a note or with an empty one, facts of low confidence (under the value of
 lower in a search), to confirm, struck out, probable duplicates (same note,
 close wording, same numbers; a pair noted as `contredit` is left out), notes over 40 facts (struck-out ones counted), sources
 with the same document or never cited, rare categories (used twice at most, high-stake ones aside), file name different
-from the title (folder notes aside) and **lots en attente** (pending batches: note, batch, kind, number of lines, reason, and
+from the title (folder notes aside), **consignes sans lieu** (instructions whose named scope no place declares: never
+injected) and **lots en attente** (pending batches: note, batch, kind, number of lines, reason, and
 "périmé" when an information it targets changed since the proposal). `rubriques` picks sections, `limite` the entries
 shown per section (20 by default, 1 to 200); profiles, instructions, `profils/` and `skills/` are only checked for broken links. Nothing is
 written, synchronised or extracted.

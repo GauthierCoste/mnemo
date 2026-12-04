@@ -257,3 +257,27 @@ describe('rapport du diagnostic', () => {
 		expect(texte).toMatch(/\(\d+ entrées au plus par rubrique/u);
 	});
 });
+
+describe('consignes sans lieu', () => {
+	const consigne = (portee: string) => fiche('consigne', 'Règle', '\nToujours vouvoyer.\n', `portee: ${portee}\nniveau: toujours\n`);
+	it('portée nommée que nul lieu ne déclare : listée (casse comprise) ; déclarée par une fiche, ou globale : non', () => {
+		const e = entree({
+			'consignes/a.md': consigne('projet:Inexistant'),
+			'consignes/b.md': consigne('projet:Alpha'),
+			'consignes/c.md': consigne('globale'),
+			'consignes/d.md': consigne('projet:alpha'),
+			'projets/alpha/alpha.md': fiche('projet', 'Alpha', '\nLe projet.\n', 'portee: projet:Alpha\n'),
+		});
+		expect(rubrique(e, 'consignes_sans_lieu')).toEqual([
+			'consignes/a.md : projet:Inexistant — aucun lieu ne la déclare, jamais injectée',
+			'consignes/d.md : projet:alpha — aucun lieu ne la déclare, jamais injectée',
+		]);
+	});
+});
+
+describe('lots de fiches en attente', () => {
+	it('une ligne par lot : identifiant, genre, nombre de fiches, motif', () => {
+		const lot: Lot = { id: 'L9', genre: 'supprimer_fiches', lignes: [{ fiche: 'a.md', id: '01A' }, { fiche: 'b.md', id: '01B' }], motif: 'Obsolètes', proposeMs: 1, session: null };
+		expect(rubrique(entree({}, { lots: [lot] }), 'lots_en_attente')).toEqual(['lot L9 (supprimer_fiches, 2 fiche(s)) « Obsolètes »']);
+	});
+});
