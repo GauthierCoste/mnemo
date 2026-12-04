@@ -53,13 +53,18 @@ function annoncerAdresse(service: ServiceLocal | null): Plugin {
 	};
 }
 
-export default defineConfig(() => {
+/** Version de Mnemo (package.json de l'interface), affichée par la démo comme par le service. */
+const VERSION = (JSON.parse(readFileSync(join(import.meta.dirname, 'package.json'), 'utf8')) as { version: string }).version;
+
+export default defineConfig(({ mode }) => {
 	const service = lireService();
 	return {
 		base: './',
+		define: { 'import.meta.env.VITE_VERSION_MNEMO': JSON.stringify(VERSION) },
 		plugins: [react(), annoncerAdresse(service)],
 		// Le morceau du graphe porte three.js (≈ 600 ko, chargé à la première ouverture de l'onglet) : avertir au-delà.
-		build: { outDir: 'dist', assetsInlineLimit: 0, target: 'es2023', emptyOutDir: true, chunkSizeWarningLimit: 700 },
+		// `--mode demo` (`pnpm construire-demo`) : l'interface sur les données de démonstration, sans service, dans dist-demo/
+		build: { outDir: mode === 'demo' ? 'dist-demo' : 'dist', assetsInlineLimit: 0, target: 'es2023', emptyOutDir: true, chunkSizeWarningLimit: 700 },
 		server: {
 			host: '127.0.0.1',
 			port: 5173,

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "construire": "vite build",
+    "construire-demo": "vite build --mode demo",
     "test": "vitest run",
     "verifier": "tsc --noEmit && tsc --noEmit -p tsconfig.outils.json"
   },

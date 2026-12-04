@@ -35,3 +35,10 @@
 	border-radius: 0;
 	box-shadow: none;
 }
+
+/* Démo intégrée dans une page : la page fournit le cadre. */
+:global([data-coquille='integree']) .app {
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+}

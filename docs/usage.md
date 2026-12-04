@@ -404,6 +404,9 @@ access to `127.0.0.1` see and command the interface as you do; **local programs*
 The interface is built once, at the root of the repository: `pnpm construire` (into `packages/ui/dist`, served by the
 service; to redo after an update). To work on the interface: `MNEMO_DOSSIER=<Mnemo folder> pnpm --filter @mnemo/ui dev`
 (service running in that folder), then the printed address.
+Without a service, `?demo` opens the interface on sample data (development only). `pnpm --filter @mnemo/ui
+construire-demo` builds that demo for the web, into `packages/ui/dist-demo` (the try page of the site): always in demo, no
+service worker; `&langue=en`, `&zoom=1` (session 1 full size), `&integre=1` (no margin nor frame, for a page that embeds it).
 
 The title bar shows, left of the Archivist button, the **Local models** button (see
 [The Local models button](#the-local-models-button)) and, left of it, the **quotas of the subscriptions** (5-hour window and

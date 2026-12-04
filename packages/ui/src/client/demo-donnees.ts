@@ -1,7 +1,7 @@
 /**
  * Données fictives du mode démo (`?demo`, en développement seulement) : un dossier de projets, neuf sessions sur quatre
  * dossiers (plus l'archiviste et une session terminée), sur les trois moteurs, une petite mémoire au format des fiches, le fil du jour et les
- * sorties de terminal. Jamais dans la construction.
+ * sorties de terminal. Jamais dans la construction de production.
  */
 import { ACCENT_PAR_DEFAUT, PROFIL_ARCHIVISTE, PROFIL_TRAVAIL } from '@mnemo/commun';
 import type { IdMoteur } from '@mnemo/commun';

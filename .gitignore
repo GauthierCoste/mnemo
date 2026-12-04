@@ -2,6 +2,7 @@ node_modules/
 .superpowers/
 .DS_Store
 packages/ui/dist/
+packages/ui/dist-demo/
 packages/app/dist/
 packages/app/.cache/
 # plans et spécifications de travail : temporaires, jamais commités

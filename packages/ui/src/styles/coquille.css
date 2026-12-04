@@ -12,3 +12,8 @@
 	-webkit-app-region: no-drag;
 	app-region: no-drag;
 }
+
+/* Démo intégrée dans une page (`&integre=1`, page d'essai du site) : ni marge, comme dans l'app, mais pas de poignée de fenêtre. */
+:root[data-coquille='integree'] body {
+	padding: 0;
+}

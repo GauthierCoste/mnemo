@@ -24,10 +24,13 @@ function stockageDeLOrigine(): Storage | null {
 }
 
 async function creerClient(): Promise<{ client: Client | null; depart?: Depart; session?: string | null }> {
-	// Mode démo : en développement seulement ; la construction de production retire cette branche et son import.
+	// Mode démo : en développement (`?demo`) et dans la construction de démonstration (`pnpm construire-demo`, page d'essai
+	// du site, toujours en démo) ; la construction de production retire cette branche et son import.
 	const parametres = new URLSearchParams(location.search);
-	if (import.meta.env.DEV && parametres.has('demo')) {
+	if (import.meta.env.MODE === 'demo' || (import.meta.env.DEV && parametres.has('demo'))) {
 		const { creerClientDemo } = await import('./client/demo.ts');
+		// démo intégrée dans une page (`&integre=1`, page d'essai du site) : sans marge ni cadre, comme dans l'app de bureau
+		if (parametres.get('integre') === '1') document.documentElement.dataset['coquille'] = 'integree';
 		const fiche = parametres.get('fiche');
 		const conflit = parametres.get('conflit') === '1' ? { changementExterne: fiche ?? FICHE_DEMO } : {};
 		const { depart } = departDemo(parametres.get('vue'), Number(parametres.get('zoom')) || 0, fiche, parametres.get('edition') === '1');
@@ -73,8 +76,8 @@ function departDemo(vue: string | null, zoom: number, fiche: string | null, edit
 	return zoom > 0 ? { depart: { vue: 'sessions', zoom } } : {};
 }
 
-// Application installable (PWA) : un service worker qui ne garde rien (public/sw.js) ; jamais en développement.
-if (!import.meta.env.DEV && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+// Application installable (PWA) : un service worker qui ne garde rien (public/sw.js) ; jamais en développement ni en démo.
+if (!import.meta.env.DEV && import.meta.env.MODE !== 'demo' && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
 
 const element = document.getElementById('racine');
 if (!element) throw new Error('Élément #racine absent de index.html');

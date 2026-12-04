@@ -1,6 +1,7 @@
 /**
- * Mode démo (`?demo`, en développement seulement, chargé par import dynamique) : une fausse `Api` et une fausse
- * `Connexion` sur les données de `demo-donnees.ts`, pour voir les vues sans service. Jamais dans la construction.
+ * Mode démo (`?demo` en développement ; construction `pnpm construire-demo` pour la page d'essai du site ; chargé par
+ * import dynamique) : une fausse `Api` et une fausse `Connexion` sur les données de `demo-donnees.ts`, pour voir les vues
+ * sans service. Jamais dans la construction de production.
  */
 import type { ChoixLangue, EtapeCalcul } from '@mnemo/commun';
 import { ErreurApi, type Api } from './api.ts';
@@ -988,7 +989,7 @@ function creerApiDemo(monde: Monde, connexion: FausseConnexion, o: OptionsDemo):
 			case ROUTES.reglages:
 				return reglagesDemo();
 			case ROUTES.sante:
-				return { ok: true, pid: 0, racine: RACINE_DEMO, racineAbsolue: RACINE_ABSOLUE_DEMO, terminaux: { ok: true }, version: '1.11.7' } satisfies SanteVue;
+				return { ok: true, pid: 0, racine: RACINE_DEMO, racineAbsolue: RACINE_ABSOLUE_DEMO, terminaux: { ok: true }, version: String(import.meta.env['VITE_VERSION_MNEMO'] ?? '') } satisfies SanteVue;
 			case ROUTES.graphe:
 				return graphe(monde.memoire);
 			case ROUTES.fiche:

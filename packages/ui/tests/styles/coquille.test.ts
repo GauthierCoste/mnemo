@@ -82,4 +82,12 @@ describe('coquille de l’app de bureau (styles)', () => {
 						.every((s) => /^\s*(:root\[data-coquille='app'\]|:global\(\[data-coquille='app'\]\))\s/.test(s))) fautes.push(`${f} ${m[1]!.trim()}`);
 		expect(fautes).toEqual([]);
 	});
+
+	it('démo intégrée dans une page : ni marge, ni bordure, ni arrondi, ni ombre', () => {
+		expect(bloc(lire('styles/coquille.css'), ":root[data-coquille='integree'] body")).toMatch(/padding:\s*0/);
+		const corps = bloc(lire('composants/Application.module.css'), ":global([data-coquille='integree']) .app");
+		expect(corps).toMatch(/border:\s*none/);
+		expect(corps).toMatch(/border-radius:\s*0/);
+		expect(corps).toMatch(/box-shadow:\s*none/);
+	});
 });

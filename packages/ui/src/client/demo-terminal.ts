@@ -2,7 +2,7 @@
  * Mode démo : l'écran d'un faux `claude`, `codex` ou `vibe` en séquences ANSI (couleurs des 16 teintes du thème,
  * cadre d'accueil, invite encadrée à la largeur du terminal, indicateur de réflexion), chacun avec ses marques : celles de
  * Claude Code (✻, ⎿, « ? for shortcuts ») jamais sur la session d'un autre moteur. Chargé seulement avec `demo.ts`, jamais
- * dans la construction.
+ * dans la construction de production.
  */
 import type { IdMoteur } from '@mnemo/commun';
 import { RACINE_DEMO, type SessionDemo } from './demo-donnees.ts';
