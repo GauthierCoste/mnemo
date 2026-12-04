@@ -27,30 +27,59 @@ export async function lireLaMemoire(dep: Dependances): Promise<MemoireLue> {
 	return memoireDe(textes);
 }
 
+/** Ce qu'un texte donne une fois lu : le nom de sa fiche (titre, alias) et ses liens écrits (lus au premier besoin). */
+type Analyse = { texte: string; nommee: FicheNommee; liens: { cible: string; suite: string }[] | null };
+
+/** Les analyses de chaque mémoire, par chemin : une mémoire suivante les reprend pour les textes inchangés. */
+const analysesDe = new WeakMap<MemoireLue, ReadonlyMap<string, Analyse>>();
+
+const liensDe = (analyse: Analyse): { cible: string; suite: string }[] => (analyse.liens ??= liensEcrits(analyse.texte));
+
 /**
  * La mémoire faite de ces textes (chemin → texte), sans lire le disque : sert aussi à suivre un état en mémoire qui
- * évolue (des fiches retirées, des liens réécrits) avant de l'écrire.
+ * évolue (des fiches retirées, des liens réécrits) avant de l'écrire. `precedente` : une mémoire déjà faite dont les
+ * textes inchangés ne sont pas relus (seuls les textes changés le sont ; la résolution des liens est refaite). Les fiches
+ * qui citent chacune sont indexées une fois, au premier `citeePar`, sur les textes de ce moment.
  */
-export function memoireDe(textes: ReadonlyMap<string, string>): MemoireLue {
-	const nommees: FicheNommee[] = [];
-	for (const [chemin, texte] of textes) {
-		const { fiche } = analyserFiche(chemin, texte);
-		nommees.push({ chemin, titre: fiche.titre, alias: fiche.alias });
-	}
-	const resoudre = resolveurDeLiens(nommees);
+export function memoireDe(textes: ReadonlyMap<string, string>, precedente?: MemoireLue): MemoireLue {
+	const anciennes = precedente === undefined ? undefined : analysesDe.get(precedente);
+	const analyses = new Map<string, Analyse>();
+	for (const [chemin, texte] of textes) analyses.set(chemin, analyseDe(chemin, texte, anciennes));
+	const resoudre = resolveurDeLiens([...analyses.values()].map((a) => a.nommee));
 	const designee = (cible: string): string | null => {
 		const vers = normaliserCible(cible);
 		return vers === null ? null : resoudre(vers);
 	};
-	return {
+	let citantes: Map<string, string[]> | null = null;
+	const index = (): Map<string, string[]> => {
+		const parCible = new Map<string, Set<string>>();
+		for (const [autre, texte] of textes) {
+			const connue = analyses.get(autre);
+			for (const lien of connue !== undefined && connue.texte === texte ? liensDe(connue) : liensEcrits(texte)) {
+				const visee = designee(lien.cible);
+				if (visee === null || visee === autre) continue;
+				const ensemble = parCible.get(visee) ?? new Set<string>();
+				ensemble.add(autre);
+				parCible.set(visee, ensemble);
+			}
+		}
+		return new Map([...parCible].map(([visee, ensemble]) => [visee, [...ensemble].sort()]));
+	};
+	const memoire: MemoireLue = {
 		textes,
 		designee,
-		citeePar: (chemin) =>
-			[...textes]
-				.filter(([autre, texte]) => autre !== chemin && liensEcrits(texte).some((l) => designee(l.cible) === chemin))
-				.map(([autre]) => autre)
-				.sort(),
+		citeePar: (chemin) => [...((citantes ??= index()).get(chemin) ?? [])],
 	};
+	analysesDe.set(memoire, analyses);
+	return memoire;
+}
+
+/** L'analyse de `texte`, reprise de `connues` si le texte n'a pas changé. */
+function analyseDe(chemin: string, texte: string, connues: ReadonlyMap<string, Analyse> | undefined): Analyse {
+	const connue = connues?.get(chemin);
+	if (connue !== undefined && connue.texte === texte) return connue;
+	const { fiche } = analyserFiche(chemin, texte);
+	return { texte, nommee: { chemin, titre: fiche.titre, alias: fiche.alias }, liens: null };
 }
 
 /**

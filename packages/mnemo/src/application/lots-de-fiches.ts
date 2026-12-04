@@ -122,8 +122,16 @@ function etatDuLot(lot: LotDeFiches, s: Situation): Etat {
 	const deja = suivis.map((v) => v.chemin === null && !v.perdue);
 	// les lignes comparées sur leurs chemins actuels ; une ligne déjà appliquée ou perdue ne compte jamais comme dépendance
 	const lignes = lot.lignes.map((l, i) => ({ ...l, fiche: actuels[i] ?? l.fiche }));
-	const dependDe = (i: number): number[] =>
-		actuels[i] === null ? [] : dependancesDeLigne(lignes, i, (c) => s.memoire.citeePar(c), (c) => fichesDuDossier(s, c)).filter((j) => actuels[j] !== null);
+	// calculées une fois par ligne : `fermeture` les reparcourt pour chaque ligne
+	const dependances = new Map<number, number[]>();
+	const dependDe = (i: number): number[] => {
+		const connues = dependances.get(i);
+		if (connues !== undefined) return [...connues];
+		const calculees =
+			actuels[i] === null ? [] : dependancesDeLigne(lignes, i, (c) => s.memoire.citeePar(c), (c) => fichesDuDossier(s, c)).filter((j) => actuels[j] !== null);
+		dependances.set(i, calculees);
+		return [...calculees];
+	};
 	const fermeture = (i: number): number[] => {
 		const vues = new Set<number>([i]);
 		const aVoir = [i];

@@ -27,6 +27,11 @@ export const ligneASignaler = (aSignaler: string[]): string => `à signaler à l
 
 /** État en mémoire d'une suite de suppressions : textes à jour, fiches réécrites, citantes dont les liens ont changé. */
 type Etat = { textes: Map<string, string>; ecrites: Map<string, string>; reecrites: string[] };
+/**
+ * Ce que voit une suppression de la suite : `vue`, la mémoire telle que l'état la donne ; `etat`, qu'elle fait évoluer ;
+ * `aRetirer`, les fiches de toute la suite ; `consignesPermises` (voir `retirerFiches`).
+ */
+type Contexte = { dep: Dependances; vue: MemoireLue; etat: Etat; aRetirer: ReadonlySet<string>; consignesPermises: boolean };
 
 /**
  * Retire des fiches, dans l'ordre de la suite, sur un état en mémoire : rien n'est écrit ni commité (l'appelant écrit
@@ -55,9 +60,11 @@ export function retirerFiches(dep: Dependances, memoire: MemoireLue, suppression
 	const aRetirer: ReadonlySet<string> = new Set(chemins);
 	const etat: Etat = { textes: new Map(memoire.textes), ecrites: new Map(), reecrites: [] };
 	const changements: string[] = [];
+	let vue = memoire;
 	for (const [i, suppression] of suppressions.entries()) {
-		const vue = i === 0 ? memoire : memoireDe(etat.textes);
-		const lignes = retirerUne(dep, vue, etat, chemins[i]!, suppression.redirection, aRetirer, options.consignesPermises);
+		// la mémoire après les suppressions précédentes : seuls les textes qu'elles ont changés sont relus
+		if (i > 0) vue = memoireDe(etat.textes, vue);
+		const lignes = retirerUne({ dep, vue, etat, aRetirer, consignesPermises: options.consignesPermises }, chemins[i]!, suppression.redirection);
 		if (!Array.isArray(lignes)) return lignes;
 		changements.push(...(chemins.length === 1 ? lignes : lignes.map((l) => `${chemins[i]!} : ${l}`)));
 	}
@@ -70,21 +77,15 @@ export function retirerFiches(dep: Dependances, memoire: MemoireLue, suppression
 	};
 }
 
-/** Retire `chemin` de l'état (`vue` : la mémoire telle que l'état la donne) ; rend les lignes de résumé, ou le refus. */
-function retirerUne(
-	dep: Dependances,
-	vue: MemoireLue,
-	etat: Etat,
-	chemin: string,
-	demandee: string | null,
-	aRetirer: ReadonlySet<string>,
-	consignesPermises: boolean,
-): string[] | RefusDeRetrait {
+/** Retire `chemin` de l'état, redirigé vers `demandee` ; rend les lignes de résumé, ou le refus. */
+function retirerUne(contexte: Contexte, chemin: string, demandee: string | null): string[] | RefusDeRetrait {
+	const { dep, vue, etat, aRetirer, consignesPermises } = contexte;
 	const variante = varianteDeCasse(etat.textes.keys(), chemin);
 	if (variante !== null) return { motif: variante };
 	const texte = etat.textes.get(chemin);
 	if (texte === undefined) return { motif: `La fiche ${chemin} n'existe pas.` };
-	const type = analyserFiche(chemin, texte).fiche.type;
+	const retiree = analyserFiche(chemin, texte).fiche;
+	const type = retiree.type;
 	const restantes = [...etat.textes.keys()].filter((c) => !aRetirer.has(c));
 	// garde « consigne » levée : la fiche est gardée comme une fiche sans type particulier (chemin fixe, dossier)
 	const intouchable = motifIntouchable(chemin, consignesPermises && type === 'consigne' ? '' : type, restantes, true);
@@ -118,7 +119,7 @@ function retirerUne(
 			ecrire(citante, avecIdentifiant(dep, citante, relationsAssainies(dep, vue, citante, neuf)));
 			etat.reecrites.push(citante);
 		}
-		const aVerser = originesImportees(analyserFiche(chemin, texte).fiche);
+		const aVerser = originesImportees(retiree);
 		if (aVerser.size > 0) {
 			let cible;
 			try {
