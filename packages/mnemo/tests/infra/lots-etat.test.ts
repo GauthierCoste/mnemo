@@ -2,7 +2,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Lots } from '../../src/application/ports.ts';
-import type { Lot } from '../../src/domaine/lot.ts';
+import type { Lot, LotDInformations } from '../../src/domaine/lot.ts';
+import type { LotDeFiches } from '../../src/domaine/lot-de-fiches.ts';
 import { ouvrirEtat, ouvrirLots, VERSION_ETAT } from '../../src/infra/etat-sqlite.ts';
 import { dossierTemporaire } from '../aides/dossier-temporaire.ts';
 
@@ -18,7 +19,7 @@ async function ouvrir(chemin?: string): Promise<{ lots: Lots; chemin: string }> 
 	return { lots, chemin: fichier };
 }
 
-const lot = (id: string, proposeMs: number): Lot => ({ id, genre: 'fusionner', fiche: 'clients/acme.md', lignes: [{ garder: 'f-0001', absorber: ['f-0002'] }], motif: 'Doublons', empreinte: 'abcd', proposeMs, session: null });
+const lot = (id: string, proposeMs: number): LotDInformations => ({ id, genre: 'fusionner', fiche: 'clients/acme.md', lignes: [{ garder: 'f-0001', absorber: ['f-0002'] }], motif: 'Doublons', empreinte: 'abcd', proposeMs, session: null });
 
 describe('lots d\'informations dans etat.sqlite', () => {
 	it('survivent à la fermeture (redémarrage du service) ; décidés une seule fois ; la version change à chaque proposition et décision', async () => {
@@ -64,6 +65,33 @@ describe('lots d\'informations dans etat.sqlite', () => {
 		expect((await rouverts.lire('L2'))).not.toHaveProperty('empreintes');
 		expect(await rouverts.decider('L1', { sort: 'perime' }, 30)).toBe(true);
 		expect((await rouverts.decides(-1, 10))[0]).toMatchObject({ id: 'L1', empreintes: avec.empreintes, decision: { sort: 'perime' } });
+	});
+
+	it('un lot de fiches se relit égal (en attente, lu, décidé) ; un lot d\'informations enregistré à côté se relit inchangé', async () => {
+		const { lots, chemin } = await ouvrir();
+		const deFiches: LotDeFiches = {
+			id: 'F1',
+			genre: 'supprimer_fiches',
+			lignes: [{ fiche: 'consignes/vouvoyer.md', id: '01VOUVOYER', redirection: 'consignes/ton.md' }, { fiche: 'notes/brouillon.md', id: '01BROUILLON' }],
+			motif: 'Consignes en doublon',
+			proposeMs: 15,
+			session: 'session-1',
+		};
+		const avec: Lot = { ...lot('L1', 10), empreintes: { 'f-0001': '0123456789abcdef' } };
+		await lots.enregistrer(avec);
+		await lots.enregistrer(deFiches);
+		lots.fermer();
+		ouverts.pop();
+		const { lots: rouverts } = await ouvrir(chemin);
+		expect(await rouverts.enAttente()).toEqual([avec, deFiches]);
+		expect(await rouverts.lire('F1')).toEqual(deFiches);
+		expect(await rouverts.lire('L1')).toEqual(avec);
+		const verif = new DatabaseSync(chemin);
+		expect(verif.prepare('SELECT fiche, empreinte, empreintes FROM lots WHERE id = ?').get('F1')).toEqual({ fiche: '', empreinte: '', empreintes: null });
+		verif.close();
+		expect(await rouverts.decider('F1', { sort: 'valide', lignes: [1], commit: 'c2' }, 30)).toBe(true);
+		expect(await rouverts.decides(-1, 10)).toEqual([{ ...deFiches, decision: { sort: 'valide', lignes: [1], commit: 'c2' }, decideMs: 30 }]);
+		expect(await rouverts.enAttente()).toEqual([avec]);
 	});
 
 	it('migration d\'un état en version 15 (lots sans empreintes par information) : la colonne s\'ajoute, les lots d\'avant sont relus sans elles', async () => {

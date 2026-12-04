@@ -7,7 +7,7 @@ import { presenterLotPropose } from '../../src/application/presenter.ts';
 import { demandeDEntretien, validerArguments } from '../../src/application/validation.ts';
 import { empreinte } from '../../src/domaine/empreinte.ts';
 import { lireFiche } from '../../src/domaine/fiche.ts';
-import { empreinteDInformation } from '../../src/domaine/lot.ts';
+import { empreinteDInformation, estLotDeFiches } from '../../src/domaine/lot.ts';
 import { fauxPorts } from '../aides/faux-ports.ts';
 import { faitDe, fiche, ligne, remplir } from '../aides/memoire-lots.ts';
 
@@ -37,7 +37,8 @@ describe('proposer_lot (archiviste) : enregistré, jamais appliqué', () => {
 		const [enAttente] = await dep.lots.enAttente();
 		expect(enAttente).toMatchObject({ genre: 'fusionner', fiche: ACME, lignes: [{ garder: 'f-0001', absorber: ['f-0002', 'f-0003'] }], motif: 'Doublons de la note A', empreinte: empreinte(avant.get(ACME)!), session: null });
 		const faits = lireFiche(ACME, avant.get(ACME)!).faits;
-		expect(enAttente!.empreintes).toEqual({ 'f-0001': empreinteDInformation(faits, 'f-0001'), 'f-0002': empreinteDInformation(faits, 'f-0002'), 'f-0003': empreinteDInformation(faits, 'f-0003') });
+		if (enAttente === undefined || estLotDeFiches(enAttente)) throw new Error('lot d\'informations attendu');
+		expect(enAttente.empreintes).toEqual({ 'f-0001': empreinteDInformation(faits, 'f-0001'), 'f-0002': empreinteDInformation(faits, 'f-0002'), 'f-0003': empreinteDInformation(faits, 'f-0003') });
 	});
 
 	it('refuse : ancre absente, information barrée (fusion), pas à confirmer, ancre nommée deux fois, consigne, motif vide, information déjà dans un lot en attente', async () => {

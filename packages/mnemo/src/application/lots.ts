@@ -4,8 +4,8 @@ import type { Fait } from '../domaine/fait.ts';
 import { lireFiche } from '../domaine/fiche.ts';
 import type { Fiche } from '../domaine/fiche.ts';
 import { reecrireLiens } from '../domaine/liens-ecrits.ts';
-import { ancresDeLigne, appliquerLot, empreintesDesInformations, ligneDejaAppliquee, lotDejaApplique, lotPerime, MOTIF_MAX_LOT } from '../domaine/lot.ts';
-import type { ContexteLot, GenreLot, LigneDeLot, Lot, LotDecide, SourceConnue } from '../domaine/lot.ts';
+import { ancresDeLigne, appliquerLot, empreintesDesInformations, estLotDeFiches, ligneDejaAppliquee, lotDejaApplique, lotPerime, MOTIF_MAX_LOT } from '../domaine/lot.ts';
+import type { ContexteLot, GenreLotInformations, LigneDeLot, Lot, LotDecide, LotDInformations, SourceConnue } from '../domaine/lot.ts';
 import { ancreDeSuite, lienRenumerote } from '../domaine/renumerotation.ts';
 import type { TypeSource } from '../domaine/regles.ts';
 import type { AvecAvertissements } from '@mnemo/commun';
@@ -22,10 +22,10 @@ import { reindexerApresEcriture } from './synchroniser.ts';
  * Lot d'informations proposé par l'archiviste (`entretenir` › `proposer_lot`) sur la fiche `id` : enregistré dans l'état
  * local, jamais appliqué ici. Seul l'utilisateur le valide (ligne par ligne s'il veut) ou le rejette, par le service.
  */
-export type DemandeLot = { action: 'proposer_lot'; id: string; genre: GenreLot; lignes: LigneDeLot[]; motif: string };
+export type DemandeLot = { action: 'proposer_lot'; id: string; genre: GenreLotInformations; lignes: LigneDeLot[]; motif: string };
 
 /** Lot enregistré : son identifiant ; `decides` : sort des lots décidés depuis la proposition précédente, les plus récents d'abord. */
-export type ResultatLotPropose = { statut: 'lot_propose'; lot: string; fiche: string; genre: GenreLot; lignes: number; decides: LotDecide[] };
+export type ResultatLotPropose = { statut: 'lot_propose'; lot: string; fiche: string; genre: GenreLotInformations; lignes: number; decides: LotDecide[] };
 
 /** Une information telle qu'écrite dans la fiche (sa ligne, sa citation, ses corroborations) ; `lignes` vide : absente. */
 export type InformationDuLot = { ancre: string; lignes: string[] };
@@ -37,7 +37,7 @@ export type InformationDuLot = { ancre: string; lignes: string[] };
  */
 export type LigneDeLotDetaillee = { indice: number; ligne: LigneDeLot; avant: InformationDuLot[]; apres: InformationDuLot | null; motif: string | null; deja: boolean };
 /** Un lot en attente : `titre` de la fiche (null si illisible ou absente) ; `perime` : une information visée a changé depuis la proposition (`lotPerime`). */
-export type LotDetaille = Omit<Lot, 'lignes' | 'empreinte' | 'empreintes'> & { titre: string | null; perime: boolean; lignes: LigneDeLotDetaillee[] };
+export type LotDetaille = Omit<LotDInformations, 'lignes' | 'empreinte' | 'empreintes'> & { titre: string | null; perime: boolean; lignes: LigneDeLotDetaillee[] };
 
 export type ResultatValidationLot =
 	| ({ statut: 'valide'; lot: string; fiche: string; commit: string; lignes: number[]; changements: string[] } & AvecAvertissements)
@@ -52,7 +52,7 @@ export type ResultatValidationLot =
 	/** Choix de lignes invalide, ou lignes qui ne s'appliquent pas : le lot reste en attente, rien n'est écrit. */
 	| { statut: 'refuse'; motif: string };
 
-const VERBES: Record<GenreLot, string> = { fusionner: 'fusionne', supprimer: 'supprime', confirmer: 'confirme' };
+const VERBES: Record<GenreLotInformations, string> = { fusionner: 'fusionne', supprimer: 'supprime', confirmer: 'confirme' };
 /** Lots décidés rendus à l'archiviste avec sa nouvelle proposition. */
 const DECIDES_RENDUS = 20;
 /** Lots en attente de l'utilisateur, au plus : au-delà, une proposition est refusée (qu'il décide d'abord). */
@@ -137,20 +137,22 @@ export async function proposerLot(dep: Dependances, demande: DemandeLot): Promis
 	const faitsActuels = lireFiche(chemin, texte).faits;
 	const enAttente: Lot[] = [];
 	for (const autre of await dep.lots.enAttente()) {
-		if (autre.fiche === chemin && lotDejaApplique(autre, faitsActuels)) await dep.lots.decider(autre.id, { sort: 'deja_applique' }, dep.systeme.maintenant().getTime());
+		// un lot de fiches en attente compte dans la limite, sans viser d'information
+		if (estLotDeFiches(autre)) enAttente.push(autre);
+		else if (autre.fiche === chemin && lotDejaApplique(autre, faitsActuels)) await dep.lots.decider(autre.id, { sort: 'deja_applique' }, dep.systeme.maintenant().getTime());
 		else if (autre.fiche === chemin && lotPerime(autre, texte, faitsActuels)) await dep.lots.decider(autre.id, { sort: 'perime' }, dep.systeme.maintenant().getTime());
 		else enAttente.push(autre);
 	}
 	if (enAttente.length >= LOTS_EN_ATTENTE_MAX) return refus(`${enAttente.length} lots attendent déjà l'utilisateur (${LOTS_EN_ATTENTE_MAX} au plus) : les lui signaler, et proposer la suite après ses décisions.`);
 	const visees = new Set(lignes.flatMap(ancresDeLigne));
 	for (const autre of enAttente) {
-		if (autre.fiche !== chemin) continue;
+		if (estLotDeFiches(autre) || autre.fiche !== chemin) continue;
 		const commune = autre.lignes.flatMap(ancresDeLigne).find((a) => visees.has(a));
 		if (commune !== undefined) return refus(`Le lot ${autre.id}, en attente de l'utilisateur, vise déjà ^${commune} de ${chemin} : attendre sa décision.`);
 	}
 	const decidesTous = await dep.lots.decides(-1, 200);
 	const precedente = Math.max(-1, ...enAttente.map((l) => l.proposeMs), ...decidesTous.map((l) => l.proposeMs));
-	const lot: Lot = { id: dep.systeme.nouvelId(), genre: demande.genre, fiche: chemin, lignes, motif, empreinte: empreinteFiche, empreintes, proposeMs: dep.systeme.maintenant().getTime(), session: dep.origine?.session ?? null };
+	const lot: LotDInformations = { id: dep.systeme.nouvelId(), genre: demande.genre, fiche: chemin, lignes, motif, empreinte: empreinteFiche, empreintes, proposeMs: dep.systeme.maintenant().getTime(), session: dep.origine?.session ?? null };
 	await dep.lots.enregistrer(lot);
 	const decides = decidesTous.filter((l) => l.decideMs >= precedente).slice(0, DECIDES_RENDUS);
 	return { statut: 'lot_propose', lot: lot.id, fiche: chemin, genre: lot.genre, lignes: lignes.length, decides };
@@ -166,10 +168,10 @@ const informationDe = (fiche: Fiche, ancre: string): InformationDuLot => {
  * Les lots en attente, les plus anciens d'abord, chacun avec ses lignes à revoir (avant, après) sur la fiche telle qu'elle
  * est ; une ligne déjà dans l'état visé est marquée `deja`. Retirés au passage, ils n'ont plus rien à proposer : un lot dont
  * toutes les lignes le sont (`deja_applique`), un lot dont la fiche n'existe plus (`fiche_absente`). La mémoire n'est lue en entier (résolution des liens des sources) que si
- * un lot de fusion attend.
+ * un lot de fusion attend. Les lots de fiches ne sont pas rendus ici.
  */
 export async function lotsEnAttente(dep: Dependances): Promise<LotDetaille[]> {
-	const lots = await dep.lots.enAttente();
+	const lots = (await dep.lots.enAttente()).filter((l): l is LotDInformations => !estLotDeFiches(l));
 	const memoire = lots.some((l) => l.genre === 'fusionner') ? await lireLaMemoire(dep) : null;
 	const detailles: LotDetaille[] = [];
 	for (const lot of lots) {
@@ -226,6 +228,7 @@ export async function validerLot(dep: Dependances, id: string, indices: readonly
 	const resultat = await sousVerrou<ResultatValidationLot>(dep, async () => {
 		const lot = await dep.lots.lire(id);
 		if (lot === null) return { statut: 'inconnu', motif: `Le lot ${id} n'existe pas ou a déjà été décidé.` };
+		if (estLotDeFiches(lot)) return refus(`Le lot ${id} est un lot de fiches à supprimer : sa validation n'est pas encore prise en charge, lot gardé.`);
 		const motifChoix = motifDuChoix(indices, lot.lignes.length);
 		if (motifChoix !== null) return refus(motifChoix);
 		const chemin = lot.fiche;

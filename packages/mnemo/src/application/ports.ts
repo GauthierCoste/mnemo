@@ -317,8 +317,8 @@ export type Dependances = {
 export type NoteChargee = { coefficients: CoefficientsNote; installes: IdentiteDesModeles };
 
 /**
- * Lots d'informations (`domaine/lot.ts`) : enregistrés par l'archiviste (`entretenir` › `proposer_lot`), décidés par
- * l'utilisateur (service HTTP). Gardés dans l'état local (`.mnemo/etat.sqlite`) : un lot survit au redémarrage du service
+ * Lots d'informations et de fiches (`domaine/lot.ts`, `domaine/lot-de-fiches.ts`) : enregistrés par l'archiviste
+ * (`entretenir` › `proposer_lot`), décidés par l'utilisateur (service HTTP). Gardés dans l'état local (`.mnemo/etat.sqlite`) : un lot survit au redémarrage du service
  * et n'écrit rien dans la mémoire tant qu'il n'est pas validé. Partagé entre processus (serveurs MCP, service).
  */
 export interface Lots {
