@@ -12,7 +12,7 @@ import { cheminDeFiche, ecrireEtCommiter, motifCheminInvalide, varianteDeCasse }
 import { motifIntouchable } from './entretien/garde.ts';
 import { lireLaMemoire } from './entretien/memoire-lue.ts';
 import type { MemoireLue } from './entretien/memoire-lue.ts';
-import { retirerFiches } from './entretien/retirer-fiches.ts';
+import { ligneASignaler, retirerFiches } from './entretien/retirer-fiches.ts';
 import type { Suppression } from './entretien/retirer-fiches.ts';
 import { decidesDepuisLaPrecedente, motifDuChoix, motifDuMotifDeLot, motifLotsEnAttente, refus } from './lots-communs.ts';
 import type { ResultatLotPropose, ResultatValidationLot } from './lots.ts';
@@ -54,8 +54,11 @@ export type LotDeFichesDetaille = Omit<LotDeFiches, 'lignes'> & { lignes: LigneD
 
 const EXTRAIT_MAX = 300;
 
-/** La mémoire lue, ses fiches analysées et l'index id → chemin (une fiche se retrouve par son `id`). */
-type Situation = { memoire: MemoireLue; fiches: Map<string, Fiche>; parId: Map<string, string> };
+/**
+ * La mémoire lue, ses fiches analysées, l'index id → chemin (une fiche se retrouve par son `id`) et les `id` portés par
+ * plusieurs fiches (`enDouble` : ils ne désignent aucune fiche sûrement).
+ */
+type Situation = { memoire: MemoireLue; fiches: Map<string, Fiche>; parId: Map<string, string>; enDouble: Set<string> };
 
 const situations = new WeakMap<MemoireLue, Situation>();
 function situationDe(memoire: MemoireLue): Situation {
@@ -63,26 +66,40 @@ function situationDe(memoire: MemoireLue): Situation {
 	if (connue !== undefined) return connue;
 	const fiches = new Map<string, Fiche>();
 	const parId = new Map<string, string>();
+	const enDouble = new Set<string>();
 	for (const [chemin, texte] of memoire.textes) {
 		const { fiche } = analyserFiche(chemin, texte);
 		fiches.set(chemin, fiche);
-		if (fiche.id !== '' && !parId.has(fiche.id)) parId.set(fiche.id, chemin);
+		if (fiche.id === '') continue;
+		if (parId.has(fiche.id)) enDouble.add(fiche.id);
+		else parId.set(fiche.id, chemin);
 	}
-	const situation = { memoire, fiches, parId };
+	const situation = { memoire, fiches, parId, enDouble };
 	situations.set(memoire, situation);
 	return situation;
 }
 
 /**
- * Chemin actuel de la fiche d'une ligne : là où elle était si elle y porte toujours son `id`, sinon la fiche qui porte cet
- * `id` ; null si aucune (supprimée). Une fiche sans `id` à la proposition n'est suivie que par son chemin.
+ * Où est la fiche d'une ligne : `chemin`, là où elle était si elle y porte toujours son `id`, sinon la fiche qui porte cet
+ * `id` ; null si aucune (supprimée : la ligne est déjà appliquée). Une fiche sans `id` à la proposition, ou dont l'`id` est
+ * porté par plusieurs fiches, ne se suit que par son chemin : absente de là, elle est `perdue` (peut-être déplacée), jamais
+ * tenue pour supprimée.
  */
-function cheminActuel(ligne: LigneDeFiche, s: Situation): string | null {
+type Suivi = { chemin: string | null; perdue: boolean };
+function suivre(ligne: LigneDeFiche, s: Situation): Suivi {
 	const ici = s.fiches.get(ligne.fiche);
-	if (ligne.id === '') return ici === undefined ? null : ligne.fiche;
-	if (ici?.id === ligne.id) return ligne.fiche;
-	return ficheDeLigne(ligne, s.parId);
+	if (ligne.id === '' || s.enDouble.has(ligne.id)) return ici === undefined ? { chemin: null, perdue: true } : { chemin: ligne.fiche, perdue: false };
+	if (ici?.id === ligne.id) return { chemin: ligne.fiche, perdue: false };
+	return { chemin: ficheDeLigne(ligne, s.parId), perdue: false };
 }
+const cheminActuel = (ligne: LigneDeFiche, s: Situation): string | null => suivre(ligne, s).chemin;
+/** La ligne est déjà appliquée : sa fiche, suivie par son `id`, n'existe plus. */
+const dejaAppliquee = (ligne: LigneDeFiche, s: Situation): boolean => {
+	const suivi = suivre(ligne, s);
+	return suivi.chemin === null && !suivi.perdue;
+};
+/** Motif d'une ligne dont la fiche ne se suit pas (sans `id` propre) et n'est plus à son chemin : le lot est à reproposer. */
+const INTROUVABLE = (chemin: string): string => `${chemin} est introuvable : déplacée ou renommée ? (sans identifiant, elle ne se suit pas). Rejeter le lot et le reproposer.`;
 
 /** Les autres fiches du dossier dont `chemin` est la fiche (`d/d.md`) ; aucune pour une fiche ordinaire. */
 function fichesDuDossier(s: Situation, chemin: string): string[] {
@@ -92,12 +109,18 @@ function fichesDuDossier(s: Situation, chemin: string): string[] {
 	return [...s.memoire.textes.keys()].filter((c) => c !== chemin && cleDeCasse(c).startsWith(prefixe));
 }
 
-/** Un lot vu sur la mémoire actuelle : chemin actuel de chaque ligne (null : déjà supprimée) et dépendances entre lignes. */
-type Etat = { actuels: (string | null)[]; suppression: (i: number) => Suppression; dependDe: (i: number) => number[]; fermeture: (i: number) => number[] };
+/**
+ * Un lot vu sur la mémoire actuelle : chemin actuel de chaque ligne (null : déjà supprimée ou perdue), lignes déjà
+ * appliquées (`deja`), lignes perdues (`perdues`, voir `suivre`) et dépendances entre lignes.
+ */
+type Etat = { actuels: (string | null)[]; deja: boolean[]; perdues: boolean[]; suppression: (i: number) => Suppression; dependDe: (i: number) => number[]; fermeture: (i: number) => number[] };
 
 function etatDuLot(lot: LotDeFiches, s: Situation): Etat {
-	const actuels = lot.lignes.map((l) => cheminActuel(l, s));
-	// les lignes comparées sur leurs chemins actuels ; une ligne déjà appliquée ne compte jamais comme dépendance
+	const suivis = lot.lignes.map((l) => suivre(l, s));
+	const actuels = suivis.map((v) => v.chemin);
+	const perdues = suivis.map((v) => v.perdue);
+	const deja = suivis.map((v) => v.chemin === null && !v.perdue);
+	// les lignes comparées sur leurs chemins actuels ; une ligne déjà appliquée ou perdue ne compte jamais comme dépendance
 	const lignes = lot.lignes.map((l, i) => ({ ...l, fiche: actuels[i] ?? l.fiche }));
 	const dependDe = (i: number): number[] =>
 		actuels[i] === null ? [] : dependancesDeLigne(lignes, i, (c) => s.memoire.citeePar(c), (c) => fichesDuDossier(s, c)).filter((j) => actuels[j] !== null);
@@ -114,7 +137,7 @@ function etatDuLot(lot: LotDeFiches, s: Situation): Etat {
 		return [...vues].sort((a, b) => a - b);
 	};
 	const suppression = (i: number): Suppression => ({ chemin: actuels[i] ?? lot.lignes[i]!.fiche, redirection: lot.lignes[i]!.redirection ?? null });
-	return { actuels, suppression, dependDe, fermeture };
+	return { actuels, deja, perdues, suppression, dependDe, fermeture };
 }
 
 /** Synthèse de la fiche, sinon le début de son corps (en-tête et titres ôtés), sur une ligne, 300 caractères au plus. */
@@ -160,7 +183,8 @@ export async function proposerLotDeFiches(dep: Dependances, demande: Pick<Demand
 		if (variante !== null) return refus(tete + variante);
 		const fiche = s.fiches.get(chemin);
 		if (fiche === undefined) return refus(`${tete}la fiche ${chemin} n'existe pas.`);
-		// une consigne est permise ici (l'utilisateur valide) ; profil et chemins fixes restent refusés
+		// une consigne est permise ici (l'utilisateur valide) ; profil et chemins fixes restent refusés. `retirerFiches` les
+		// refuse aussi plus bas, mais sans dire quelle ligne : ce contrôle-ci donne le numéro de ligne
 		const intouchable = motifIntouchable(chemin, fiche.type === 'consigne' ? '' : fiche.type, [], false);
 		if (intouchable !== null) return refus(tete + intouchable);
 		let redirection: string | null = null;
@@ -176,7 +200,7 @@ export async function proposerLotDeFiches(dep: Dependances, demande: Pick<Demand
 
 	const enAttente: Lot[] = [];
 	for (const autre of await dep.lots.enAttente()) {
-		if (estLotDeFiches(autre) && autre.lignes.every((l) => cheminActuel(l, s) === null)) await dep.lots.decider(autre.id, { sort: 'deja_applique' }, dep.systeme.maintenant().getTime());
+		if (estLotDeFiches(autre) && autre.lignes.every((l) => dejaAppliquee(l, s))) await dep.lots.decider(autre.id, { sort: 'deja_applique' }, dep.systeme.maintenant().getTime());
 		else enAttente.push(autre);
 	}
 	const plein = motifLotsEnAttente(enAttente.length);
@@ -195,12 +219,13 @@ export async function proposerLotDeFiches(dep: Dependances, demande: Pick<Demand
 
 /**
  * Le lot de fiches détaillé pour la revue, sur la mémoire telle qu'elle est (`memoire`) ; null si toutes ses fiches sont
- * déjà supprimées (l'appelant le retire, `deja_applique`).
+ * déjà supprimées (l'appelant le retire, `deja_applique`). Une ligne perdue (fiche sans `id` propre, plus à son chemin)
+ * n'est jamais `deja` : elle porte le motif `INTROUVABLE`.
  */
 export function detaillerLotDeFiches(dep: Dependances, lot: LotDeFiches, memoire: MemoireLue): LotDeFichesDetaille | null {
 	const s = situationDe(memoire);
 	const etat = etatDuLot(lot, s);
-	if (etat.actuels.every((c) => c === null)) return null;
+	if (etat.deja.every(Boolean)) return null;
 	const { lignes, ...reste } = lot;
 	return {
 		...reste,
@@ -208,6 +233,7 @@ export function detaillerLotDeFiches(dep: Dependances, lot: LotDeFiches, memoire
 			const chemin = etat.actuels[indice] ?? null;
 			const redirection = ligne.redirection === undefined ? null : { chemin: ligne.redirection, titre: titreDe(s.fiches.get(ligne.redirection)) };
 			const vide = { indice, fiche: ligne.fiche, id: ligne.id, titre: null, type: null, portee: null, niveau: null, extrait: '', redirection, citeePar: 0, dependDe: [], motif: null };
+			if (etat.perdues[indice]) return { ...vide, motif: INTROUVABLE(ligne.fiche), deja: false };
 			if (chemin === null) return { ...vide, deja: true };
 			const fiche = s.fiches.get(chemin)!;
 			const consigne = fiche.type === 'consigne' ? lireConsigne(fiche) : null;
@@ -235,7 +261,8 @@ export function detaillerLotDeFiches(dep: Dependances, lot: LotDeFiches, memoire
  * chemin actuel, en un commit (`mnemo: supprime <chemin>`, ou `mnemo: supprime <n> fiches`), liens réécrits vers leur
  * redirection (`retirerFiches`, consignes permises). Pas de péremption par changement de texte : la fiche est jugée telle
  * qu'elle est. Lignes déjà appliquées (aucune fiche ne porte plus leur `id`) laissées ; toutes : lot retiré
- * (`deja_applique`). Refusé, lot gardé : choix invalide ; ligne cochée sans une ligne dont elle dépend (« cocher aussi ») ;
+ * (`deja_applique`). Refusé, lot gardé : choix invalide ; ligne perdue cochée (`INTROUVABLE`) ; ligne cochée sans une
+ * ligne dont elle dépend (« cocher aussi ») ;
  * suppression qui ne passe plus (citante apparue sans redirection, redirection disparue…). La réindexation est à l'appelant.
  */
 export async function validerLotDeFiches(dep: Dependances, lot: LotDeFiches, indices: readonly number[]): Promise<ResultatValidationLot> {
@@ -244,16 +271,18 @@ export async function validerLotDeFiches(dep: Dependances, lot: LotDeFiches, ind
 	const memoire = await lireLaMemoire(dep);
 	const s = situationDe(memoire);
 	const etat = etatDuLot(lot, s);
-	if (etat.actuels.every((c) => c === null)) {
+	if (etat.deja.every(Boolean)) {
 		await dep.lots.decider(lot.id, { sort: 'deja_applique' }, dep.systeme.maintenant().getTime());
 		return { statut: 'deja_applique', motif: 'Toutes les fiches du lot sont déjà supprimées : lot retiré, rien à écrire ni à reproposer.' };
 	}
-	const choisis = [...indices].sort((a, b) => a - b).filter((i) => etat.actuels[i] !== null);
+	const choisis = [...indices].sort((a, b) => a - b).filter((i) => !etat.deja[i]);
 	if (choisis.length === 0) return refus('Les lignes choisies sont déjà appliquées : choisir les autres lignes, ou rejeter le lot.');
+	const perdue = choisis.find((i) => etat.perdues[i]);
+	if (perdue !== undefined) return refus(`Ligne ${perdue + 1} : ${INTROUVABLE(lot.lignes[perdue]!.fiche)}`);
 	const nom = (i: number): string => `« ${titreDe(s.fiches.get(etat.actuels[i]!)) ?? etat.actuels[i]!} »`;
 	for (const i of choisis) {
 		const manquantes = etat.dependDe(i).filter((j) => !choisis.includes(j));
-		if (manquantes.length > 0) return refus(`Ligne ${i} (${nom(i)}) : cocher aussi ${manquantes.map(nom).join(', ')}, sans qui elle ne se supprime pas.`);
+		if (manquantes.length > 0) return refus(`Ligne ${i + 1} (${nom(i)}) : cocher aussi ${manquantes.map(nom).join(', ')}, sans qui elle ne se supprime pas.`);
 	}
 	const retrait = retirerFiches(dep, memoire, choisis.map(etat.suppression), { consignesPermises: true });
 	if ('motif' in retrait) return refus(retrait.motif);
@@ -261,11 +290,9 @@ export async function validerLotDeFiches(dep: Dependances, lot: LotDeFiches, ind
 	const n = retrait.supprimees.length;
 	const commit = await ecrireEtCommiter(dep, retrait.aEcrire, n === 1 ? `mnemo: supprime ${retrait.supprimees[0]!}` : `mnemo: supprime ${n} fiches`, retrait.supprimees);
 	const note = await dep.lots.decider(lot.id, { sort: 'valide', lignes: choisis, commit }, dep.systeme.maintenant().getTime());
-	// `retirerFiches` met la ligne « à signaler » en dernier dans ses changements : elle devient un avertissement
-	const changements = retrait.aSignaler.length > 0 ? retrait.changements.slice(0, -1) : retrait.changements;
 	const avertissements = [
-		...(retrait.aSignaler.length > 0 ? [`à signaler à l'utilisateur : liens réécrits dans ${retrait.aSignaler.join(', ')}`] : []),
+		...(retrait.aSignaler.length > 0 ? [ligneASignaler(retrait.aSignaler)] : []),
 		...(note ? [] : [`Le lot ${lot.id} a été décidé ailleurs pendant sa validation : ses fiches sont pourtant supprimées (commit ${commit}).`]),
 	];
-	return { statut: 'valide', lot: lot.id, fiche: '', commit, lignes: choisis, changements, ...(avertissements.length > 0 ? { avertissements } : {}) };
+	return { statut: 'valide', lot: lot.id, fiche: '', commit, lignes: choisis, changements: retrait.changements, ...(avertissements.length > 0 ? { avertissements } : {}) };
 }

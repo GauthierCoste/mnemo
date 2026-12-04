@@ -115,7 +115,7 @@ describe('revoir et valider un lot de fiches (utilisateur)', () => {
 		const dep = memoire();
 		const id = await proposer(dep, [{ fiche: A }, { fiche: B }]);
 		const seule = await validerLot(dep, id, [0]);
-		expect(seule).toMatchObject({ statut: 'refuse', motif: expect.stringContaining('cocher aussi') });
+		expect(seule).toMatchObject({ statut: 'refuse', motif: expect.stringContaining('Ligne 1 (« Ecrans A ») : cocher aussi « Ecrans B »') });
 		expect(dep.commits).toEqual([]);
 		const r = await validerLot(dep, id, [0, 1]);
 		expect(r).toMatchObject({ statut: 'valide', lot: id, fiche: '', lignes: [0, 1] });
@@ -173,6 +173,45 @@ describe('revoir et valider un lot de fiches (utilisateur)', () => {
 		const id = await proposer(dep, [{ fiche: A }, { fiche: B }]);
 		dep.fichiers.set(B, dep.fichiers.get(B)!.replace('Relire les écrans', 'Relire tous les écrans'));
 		expect(await validerLot(dep, id, [0, 1])).toMatchObject({ statut: 'valide' });
+	});
+
+	it('fiche sans `id` déplacée depuis la proposition : ligne avec motif, jamais `deja`, lot gardé ; validation refusée', async () => {
+		const dep = memoire();
+		const SANS_ID = 'notes/sans-id.md';
+		const texte = '---\ntype: sujet\nupdated: 2026-11-01\n---\n# Carnet orphelin\n\nUne note sans identifiant.\n';
+		dep.fichiers.set(SANS_ID, texte);
+		const id = await proposer(dep, [{ fiche: SANS_ID }]);
+		dep.fichiers.delete(SANS_ID);
+		dep.fichiers.set('notes/rangee.md', texte);
+		const detaille = await lotDeFiches(dep, id);
+		expect(detaille.lignes[0]).toMatchObject({ fiche: SANS_ID, id: '', deja: false, motif: expect.stringContaining(`${SANS_ID} est introuvable`) });
+		const r = await validerLot(dep, id, [0]);
+		expect(r).toMatchObject({ statut: 'refuse', motif: expect.stringContaining('Ligne 1 : notes/sans-id.md est introuvable') });
+		expect(await dep.lots.enAttente()).toHaveLength(1);
+		expect(dep.commits).toEqual([]);
+		expect(dep.fichiers.has('notes/rangee.md')).toBe(true);
+	});
+
+	it('fiche sans `id` restée à sa place : validée normalement', async () => {
+		const dep = memoire();
+		const SANS_ID = 'notes/sans-id.md';
+		dep.fichiers.set(SANS_ID, '---\ntype: sujet\nupdated: 2026-11-01\n---\n# Carnet orphelin\n\nUne note sans identifiant.\n');
+		const id = await proposer(dep, [{ fiche: SANS_ID }]);
+		expect((await lotDeFiches(dep, id)).lignes[0]).toMatchObject({ fiche: SANS_ID, id: '', deja: false, motif: null });
+		expect(await validerLot(dep, id, [0])).toMatchObject({ statut: 'valide' });
+		expect(dep.commits.map((c) => c.message)).toEqual([`mnemo: supprime ${SANS_ID}`]);
+		expect(dep.fichiers.has(SANS_ID)).toBe(false);
+	});
+
+	it('`id` porté par deux fiches : la ligne ne suit que son chemin ; partie de là, elle est introuvable', async () => {
+		const dep = memoire();
+		const copie = 'notes/nouveau-copie.md';
+		dep.fichiers.set(copie, dep.fichiers.get('notes/nouveau.md')!);
+		const id = await proposer(dep, [{ fiche: 'notes/nouveau.md' }]);
+		dep.fichiers.delete('notes/nouveau.md');
+		expect((await lotDeFiches(dep, id)).lignes[0]).toMatchObject({ fiche: 'notes/nouveau.md', deja: false, motif: expect.stringContaining('est introuvable') });
+		expect(await validerLot(dep, id, [0])).toMatchObject({ statut: 'refuse' });
+		expect(dep.fichiers.has(copie)).toBe(true);
 	});
 
 	it('un lot d\'informations en attente sur une fiche que le lot de fiches supprime : retiré (`fiche_absente`)', async () => {

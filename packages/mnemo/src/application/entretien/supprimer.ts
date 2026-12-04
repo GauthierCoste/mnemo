@@ -2,7 +2,7 @@ import { ecrireEtCommiter, refuse } from '../commun.ts';
 import type { Resultat } from '../commun.ts';
 import type { Dependances } from '../ports.ts';
 import { lireLaMemoire } from './memoire-lue.ts';
-import { retirerFiches } from './retirer-fiches.ts';
+import { ligneASignaler, retirerFiches } from './retirer-fiches.ts';
 
 /** `redirection` : fiche vers laquelle les liens entrants sont réécrits ; sans elle, une fiche encore citée n'est pas supprimée. */
 export type DemandeSuppression = { action: 'supprimer'; id: string; redirection?: string };
@@ -21,5 +21,6 @@ export async function supprimerFiche(dep: Dependances, demande: DemandeSuppressi
 	if ('motif' in retrait) return retrait.citeePar === undefined ? refuse(retrait.motif) : { statut: 'refuse', motif: retrait.motif, citeePar: retrait.citeePar };
 	const chemin = retrait.supprimees[0]!;
 	const commit = await ecrireEtCommiter(dep, retrait.aEcrire, `mnemo: supprime ${chemin}`, retrait.supprimees);
-	return { statut: 'ecrit', fiche: chemin, aConfirmer: false, commit, changements: retrait.changements };
+	const changements = [...retrait.changements, ...(retrait.aSignaler.length > 0 ? [ligneASignaler(retrait.aSignaler)] : [])];
+	return { statut: 'ecrit', fiche: chemin, aConfirmer: false, commit, changements };
 }

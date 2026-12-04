@@ -9,14 +9,21 @@ import type { MemoireLue } from './memoire-lue.ts';
 
 /** Une fiche à retirer ; `redirection` : fiche vers laquelle ses liens entrants sont réécrits, ou null. */
 export type Suppression = { chemin: string; redirection: string | null };
-/** Ce qu'une suite de suppressions écrirait : fiches réécrites, fiches supprimées, résumé, réécritures à signaler. */
+/**
+ * Ce qu'une suite de suppressions écrirait : fiches réécrites, fiches supprimées, résumé, réécritures à signaler
+ * (consignes, profils, chemins fixes dont des liens sont réécrits : `ligneASignaler`, hors de `changements`).
+ */
 export type FichesRetirees = { aEcrire: { chemin: string; texte: string }[]; supprimees: string[]; changements: string[]; aSignaler: string[] };
 /** Suite refusée, rien n'est retenu ; `citeePar` : fiches qui citent encore une fiche retirée sans redirection. */
 export type RefusDeRetrait = { motif: string; citeePar?: string[] };
 
 const LISTE_MAX = 20;
-const liste = (chemins: string[]): string =>
+/** Les chemins séparés par des virgules, 20 au plus, puis « et n autres ». */
+export const liste = (chemins: string[]): string =>
 	chemins.length <= LISTE_MAX ? chemins.join(', ') : `${chemins.slice(0, LISTE_MAX).join(', ')} et ${chemins.length - LISTE_MAX} autres`;
+
+/** La ligne qui signale à l'utilisateur les réécritures de liens dans des fiches qu'on ne modifie pas d'ordinaire. */
+export const ligneASignaler = (aSignaler: string[]): string => `à signaler à l'utilisateur : liens réécrits dans ${liste(aSignaler)}`;
 
 /** État en mémoire d'une suite de suppressions : textes à jour, fiches réécrites, citantes dont les liens ont changé. */
 type Etat = { textes: Map<string, string>; ecrites: Map<string, string>; reecrites: string[] };
@@ -55,7 +62,6 @@ export function retirerFiches(dep: Dependances, memoire: MemoireLue, suppression
 		changements.push(...(chemins.length === 1 ? lignes : lignes.map((l) => `${chemins[i]!} : ${l}`)));
 	}
 	const aSignaler = reecrituresASignaler(memoire.textes, [...new Set(etat.reecrites)].filter((c) => !aRetirer.has(c)));
-	if (aSignaler.length > 0) changements.push(`à signaler à l'utilisateur : liens réécrits dans ${liste(aSignaler)}`);
 	return {
 		aEcrire: [...etat.ecrites].filter(([chemin]) => !aRetirer.has(chemin)).map(([chemin, texte]) => ({ chemin, texte })),
 		supprimees: chemins,
