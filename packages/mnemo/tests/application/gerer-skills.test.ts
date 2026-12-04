@@ -231,6 +231,15 @@ describe('skills d\'un profil', () => {
 		expect(ecrit.match(/^---$/gmu)).toHaveLength(2);
 	});
 
+	it('menage restée la version fournie avant le lot `supprimer_fiches` : remplacée par la version actuelle au dépôt', async () => {
+		const dep = await avecProfils();
+		const avantLot = ANCIENNES_SKILLS.archiviste!.find((s) => s.nom === 'menage' && s.texte.includes('description: Faire le ménage dans la mémoire Mnemo (doublons,'))!.texte;
+		expect(avantLot).not.toContain('supprimer_fiches');
+		dep.fichiers.set(cheminMenage, avantLot);
+		expect(await deposerSkillsParDefaut(dep, 'archiviste')).not.toBeNull();
+		expect(dep.fichiers.get(cheminMenage)).toBe(MENAGE.texte);
+	});
+
 	it('modifier une skill fournie : « modifiee », plus jamais réécrite par le dépôt ; revenir à l\'origine réécrit la version fournie', async () => {
 		const dep = await avecProfils();
 		const { empreinte } = (await detailSkill(dep, 'menage', 'archiviste'))!;
