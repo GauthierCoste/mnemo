@@ -192,7 +192,9 @@ export async function proposerLotDeFiches(dep: Dependances, demande: Pick<Demand
 			redirection = cheminDeFiche(proposee.redirection.trim());
 			if (redirection === null) return refus(tete + motifCheminInvalide(proposee.redirection));
 		}
-		lignes.push({ fiche: chemin, id: fiche.id, ...(redirection === null ? {} : { redirection }) });
+		// un `id` porté par plusieurs fiches ne désigne pas celle-ci sûrement : la ligne ne la suivra que par son chemin
+		// (sinon, l'originale partie, elle suivrait une copie et la supprimerait)
+		lignes.push({ fiche: chemin, id: s.enDouble.has(fiche.id) ? '' : fiche.id, ...(redirection === null ? {} : { redirection }) });
 	}
 	// le lot entier doit s'appliquer à la mémoire telle qu'elle est (citantes, dossiers, redirections)
 	const essai = retirerFiches(dep, memoire, lignes.map((l) => ({ chemin: l.fiche, redirection: l.redirection ?? null })), { consignesPermises: true });

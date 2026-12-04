@@ -208,6 +208,7 @@ describe('revoir et valider un lot de fiches (utilisateur)', () => {
 		const copie = 'notes/nouveau-copie.md';
 		dep.fichiers.set(copie, dep.fichiers.get('notes/nouveau.md')!);
 		const id = await proposer(dep, [{ fiche: 'notes/nouveau.md' }]);
+		expect((await dep.lots.enAttente())[0]).toMatchObject({ lignes: [{ fiche: 'notes/nouveau.md', id: '' }] });
 		dep.fichiers.delete('notes/nouveau.md');
 		expect((await lotDeFiches(dep, id)).lignes[0]).toMatchObject({ fiche: 'notes/nouveau.md', deja: false, motif: expect.stringContaining('est introuvable') });
 		expect(await validerLot(dep, id, [0])).toMatchObject({ statut: 'refuse' });
