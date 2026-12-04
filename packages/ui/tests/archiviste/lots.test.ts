@@ -1,6 +1,7 @@
-import type { GenreLotVue, LigneDeLotVue, LotVue } from '@mnemo/contrat';
+import type { GenreLotDInformationsVue, LigneDeFicheVue, LigneDeLotVue, LotDeFichesVue, LotVue } from '@mnemo/contrat';
 import { describe, expect, it } from 'vitest';
-import { compteEnMots, compteLot, etiquetteLot, intituleLot, lireInformation, resumeChangement, texteInformation } from '../../src/archiviste/lots.ts';
+import { aValiderAvec, compteEnMots, compteLot, decocheesParDefaut, etiquetteLot, intituleLot, lignesAAppliquer, lireInformation, resumeChangement, texteInformation } from '../../src/archiviste/lots.ts';
+import { TEXTES } from '../../src/langue/textes.ts';
 
 const fusion = (indice: number, absorbees: number): LigneDeLotVue => ({
 	indice,
@@ -12,7 +13,7 @@ const fusion = (indice: number, absorbees: number): LigneDeLotVue => ({
 });
 const simple = (indice: number): LigneDeLotVue => ({ indice, ligne: { ancre: 'f-0001' }, avant: [], apres: null, motif: null, deja: false });
 
-const lot = (genre: GenreLotVue, lignes: LigneDeLotVue[], titre: string | null = 'Module stocks'): LotVue => ({
+const lot = (genre: GenreLotDInformationsVue, lignes: LigneDeLotVue[], titre: string | null = 'Module stocks'): LotVue => ({
 	id: 'l',
 	genre,
 	fiche: 'projets/erp-saas/Module stocks.md',
@@ -52,6 +53,55 @@ describe('intitulé et compte d’un lot', () => {
 
 	it('étiquette du genre', () => {
 		expect([etiquetteLot('fusionner'), etiquetteLot('supprimer'), etiquetteLot('confirmer')]).toEqual(['Doublons', 'Suppressions', 'Confirmations']);
+	});
+});
+
+const ligneDeFiche = (indice: number, l: Partial<LigneDeFicheVue> = {}): LigneDeFicheVue => ({
+	indice,
+	fiche: `consignes/Consigne ${indice}.md`,
+	id: `01FICHE${indice}`,
+	titre: `Consigne ${indice}`,
+	type: 'consigne',
+	portee: 'globale',
+	niveau: 'rappelee',
+	extrait: '',
+	redirection: null,
+	citeePar: 0,
+	dependDe: [],
+	motif: null,
+	deja: false,
+	...l,
+});
+const lotDeFiches = (lignes: LigneDeFicheVue[]): LotDeFichesVue => ({ id: 'lf', genre: 'supprimer_fiches', motif: '', proposeMs: 0, session: null, lignes });
+
+describe('lot de fiches à supprimer', () => {
+	it('intitulé, étiquette et compte (fr, en)', () => {
+		const en = TEXTES.en.archiviste.lots;
+		const deux = lotDeFiches([ligneDeFiche(0), ligneDeFiche(1)]);
+		const une = lotDeFiches([ligneDeFiche(0)]);
+		expect(intituleLot(deux)).toBe('2 suppressions de fiches proposées');
+		expect(intituleLot(une)).toBe('1 suppression de fiche proposée');
+		expect(intituleLot(deux, en)).toBe('2 note deletions proposed');
+		expect(intituleLot(une, en)).toBe('1 note deletion proposed');
+		expect(etiquetteLot('supprimer_fiches')).toBe('Fiches à supprimer');
+		expect(etiquetteLot('supprimer_fiches', en)).toBe('Notes to delete');
+		expect(compteLot(deux, [1])).toBe(1);
+		expect(compteEnMots('supprimer_fiches', 2)).toBe('2 fiches');
+		expect(compteEnMots('supprimer_fiches', 1, en)).toBe('1 note');
+	});
+
+	it('« Tout valider » laisse les lignes déjà supprimées et celles qui portent un motif, décochées d’emblée', () => {
+		const l = lotDeFiches([ligneDeFiche(0), ligneDeFiche(1, { motif: 'Refusée.' }), ligneDeFiche(2, { deja: true })]);
+		expect(lignesAAppliquer(l)).toEqual([0]);
+		expect(decocheesParDefaut(l)).toEqual([1]);
+	});
+
+	it('« À valider avec » : les titres des lignes dont elle dépend et qui ne sont pas cochées', () => {
+		const l = lotDeFiches([ligneDeFiche(0, { dependDe: [1, 2] }), ligneDeFiche(1), ligneDeFiche(2, { titre: null, fiche: 'notes/Vieux carnet.md' })]);
+		expect(aValiderAvec(l, l.lignes[0]!, [0, 1, 2])).toEqual([]);
+		expect(aValiderAvec(l, l.lignes[0]!, [0])).toEqual(['Consigne 1', 'Vieux carnet']);
+		expect(TEXTES.fr.archiviste.lots.fiches.aValiderAvec(['Consigne 1', 'Vieux carnet'])).toBe('À valider avec : Consigne 1, Vieux carnet');
+		expect(TEXTES.en.archiviste.lots.fiches.aValiderAvec(['A', 'B'])).toBe('Validate together with: A, B');
 	});
 });
 

@@ -1,4 +1,4 @@
-import type { GenreLotVue } from '@mnemo/contrat';
+import type { GenreLotDInformationsVue } from '@mnemo/contrat';
 import type { Forme } from '../../forme.ts';
 import { pluriel } from '../../pluriel.ts';
 import type { archiviste as fr } from '../fr/archiviste.ts';
@@ -7,7 +7,7 @@ const nombre = (n: number, un: string, autre: string) => `${n} ${pluriel('en', n
 const pourcent = (n: number) => `${n}%`;
 const le = (date: string | null) => (date ? ` on ${date}` : '');
 
-const NOMS_LOT: Record<GenreLotVue, { un: string; autre: string }> = {
+const NOMS_LOT: Record<GenreLotDInformationsVue, { un: string; autre: string }> = {
 	fusionner: { un: 'duplicate', autre: 'duplicates' },
 	supprimer: { un: 'deletion', autre: 'deletions' },
 	confirmer: { un: 'confirmation', autre: 'confirmations' },
@@ -211,12 +211,24 @@ export const archiviste: Forme<typeof fr> = {
 		avant: 'Before',
 		apres: 'After',
 		informationRetiree: 'Fact removed from the note.',
-		etiquettes: { fusionner: 'Duplicates', supprimer: 'Deletions', confirmer: 'Confirmations' },
+		etiquettes: { fusionner: 'Duplicates', supprimer: 'Deletions', confirmer: 'Confirmations', supprimer_fiches: 'Notes to delete' },
 		intitule: (genre, n, titre) => {
 			const nom = NOMS_LOT[genre] ?? { un: genre, autre: genre };
 			return `${nombre(n, nom.un, nom.autre)} proposed in ${titre}`;
 		},
-		compte: (genre, n) => (genre === 'fusionner' ? nombre(n, 'duplicate', 'duplicates') : nombre(n, 'line', 'lines')),
+		compte: (genre, n) => (genre === 'fusionner' ? nombre(n, 'duplicate', 'duplicates') : genre === 'supprimer_fiches' ? nombre(n, 'note', 'notes') : nombre(n, 'line', 'lines')),
+		fiches: {
+			intitule: (n) => (n === 1 ? '1 note deletion proposed' : `${n} note deletions proposed`),
+			valide: (n) => `Batch approved: ${nombre(n, 'note', 'notes')} deleted`,
+			consigne: 'Instruction',
+			portee: (portee) => `scope ${portee}`,
+			niveau: (niveau) => `level ${niveau}`,
+			remplaceePar: 'Replaced by',
+			citeePar: (n) => `Cited by ${nombre(n, 'note', 'notes')}`,
+			deja: 'Already deleted',
+			aValiderAvec: (titres) => `Validate together with: ${titres.join(', ')}`,
+			separateur: ' · ',
+		},
 		changement: {
 			supprimee: 'deleted',
 			confirmee: 'confirmed',

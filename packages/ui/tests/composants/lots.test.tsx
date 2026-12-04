@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { FilVue, LotVue, ReponseDocuments, SessionVue } from '@mnemo/contrat';
+import type { FilVue, LotAArbitrerVue, LotDeFichesVue, LotVue, ReponseDocuments, SessionVue } from '@mnemo/contrat';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../../src/client/api.ts';
@@ -104,7 +104,7 @@ const SUPPRESSION: LotVue = {
 	lignes: [{ indice: 0, ligne: { ancre: 'f-0002' }, avant: [{ ancre: 'f-0002', lignes: [ligne('f-0002', 'Relancer le test.')] }], apres: null, motif: null, deja: false }],
 };
 
-function monter(o: { lots?: LotVue[]; valider?: (corps: unknown) => unknown; rejeter?: (corps: unknown) => unknown } = {}) {
+function monter(o: { lots?: LotAArbitrerVue[]; valider?: (corps: unknown) => unknown; rejeter?: (corps: unknown) => unknown } = {}) {
 	let lots = o.lots ?? [DOUBLONS];
 	const envois: { route: string; corps: unknown }[] = [];
 	const faux = creerFauxClient({
@@ -131,7 +131,7 @@ function monter(o: { lots?: LotVue[]; valider?: (corps: unknown) => unknown; rej
 		},
 	});
 	render(<Application client={faux.client} depart={{ vue: 'memoire' }} />);
-	const changerLots = (l: LotVue[]) => {
+	const changerLots = (l: LotAArbitrerVue[]) => {
 		lots = l;
 	};
 	return { faux, envois, changerLots };
@@ -333,5 +333,102 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 		await act(async () => faux.connexion.emettre({ type: 'lots', version: '1' }));
 		expect(await carteDuLot('4 doublons proposés dans Module stocks')).toBeTruthy();
 		expect(screen.queryByText('Rien à faire.')).toBeNull();
+	});
+});
+
+/** Une consigne remplacée et citée, une fiche qui dépend d'elle, une fiche déjà supprimée. */
+const FICHES: LotDeFichesVue = {
+	id: 'lot-1',
+	genre: 'supprimer_fiches',
+	motif: 'Consignes en doublon.',
+	proposeMs: 1,
+	session: 'arch',
+	lignes: [
+		{
+			indice: 0,
+			fiche: 'consignes/Ecrans verifies.md',
+			id: '01ECRANS',
+			titre: 'Écrans vérifiés',
+			type: 'consigne',
+			portee: 'globale',
+			niveau: 'rappelee',
+			extrait: 'Toujours vérifier les écrans dans le navigateur.',
+			redirection: { chemin: 'consignes/Recette.md', titre: 'Recette' },
+			citeePar: 2,
+			dependDe: [],
+			motif: null,
+			deja: false,
+		},
+		{
+			indice: 1,
+			fiche: 'notes/Vieux carnet.md',
+			id: '01VIEUX',
+			titre: 'Vieux carnet',
+			type: 'sujet',
+			portee: null,
+			niveau: null,
+			extrait: 'Ancienne note.',
+			redirection: null,
+			citeePar: 0,
+			dependDe: [0],
+			motif: null,
+			deja: false,
+		},
+		{ indice: 2, fiche: 'notes/Brouillon.md', id: '01BROUILLON', titre: null, type: null, portee: null, niveau: null, extrait: '', redirection: null, citeePar: 0, dependDe: [], motif: null, deja: true },
+	],
+};
+
+describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
+	const validerFiches = (corps: unknown) => ({ id: 'lot-1', fiche: '', commit: 'c1', lignes: (corps as { lignes: number[] }).lignes, changements: [] });
+
+	it('intitulé, étiquette, motif, mêmes boutons ; « Revoir » : badge Consigne, titre, chemin, portée et niveau, remplaçante, citations, cases cochées sauf la déjà supprimée', async () => {
+		monter({ lots: [FICHES], valider: validerFiches });
+		const carte = await carteDuLot('3 suppressions de fiches proposées');
+		expect(within(carte).getByText('Fiches à supprimer')).toBeTruthy();
+		expect(within(carte).getByText('Consignes en doublon.')).toBeTruthy();
+		expect(within(carte).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tout valider', 'Revoir', 'Rejeter']);
+		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
+		expect(within(carte).getByText('Consigne')).toBeTruthy();
+		expect(within(carte).getByText('consignes/Ecrans verifies.md · portée globale · niveau rappelée')).toBeTruthy();
+		const changements = [...carte.querySelectorAll('.changement')].map((e) => e.textContent);
+		expect(changements).toContain('Remplacée par Recette · Citée par 2 fiches');
+		expect(changements).toContain('Déjà supprimée');
+		const cases = within(carte).getAllByRole('checkbox') as HTMLInputElement[];
+		expect(cases.map((c) => [c.checked, c.disabled])).toEqual([
+			[true, false],
+			[true, false],
+			[false, true],
+		]);
+		expect(within(carte).getByRole('checkbox', { name: 'Écrans vérifiés' })).toBe(cases[0]);
+	});
+
+	it('« Valider 2 fiches » envoie les lignes cochées ; toast « 2 fiches supprimées »', async () => {
+		const { envois } = monter({ lots: [FICHES], valider: validerFiches });
+		const carte = await carteDuLot('3 suppressions de fiches proposées');
+		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
+		await act(async () => fireEvent.click(within(carte).getByRole('button', { name: 'Valider 2 fiches' })));
+		expect(envois).toEqual([{ route: 'valider', corps: { lignes: [0, 1] } }]);
+		expect(await screen.findByText('Lot validé : 2 fiches supprimées')).toBeTruthy();
+	});
+
+	it('une ligne dont une dépendance est décochée : « À valider avec : <titre> »', async () => {
+		monter({ lots: [FICHES], valider: validerFiches });
+		const carte = await carteDuLot('3 suppressions de fiches proposées');
+		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
+		expect(within(carte).queryByText(/À valider avec/)).toBeNull();
+		fireEvent.click(within(carte).getByRole('checkbox', { name: 'Écrans vérifiés' }));
+		expect(within(carte).getByText('À valider avec : Écrans vérifiés')).toBeTruthy();
+	});
+
+	it('une ligne avec un motif : affiché, case décochée, hors de « Tout valider »', async () => {
+		const motif = 'notes/Vieux carnet.md est encore citée par : notes/index.md.';
+		const lot: LotDeFichesVue = { ...FICHES, lignes: FICHES.lignes.map((l) => (l.indice === 1 ? { ...l, motif } : l)) };
+		const { envois } = monter({ lots: [lot], valider: validerFiches });
+		const carte = await carteDuLot('3 suppressions de fiches proposées');
+		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
+		expect(within(carte).getByText(motif)).toBeTruthy();
+		expect((within(carte).getByRole('checkbox', { name: 'Vieux carnet' }) as HTMLInputElement).checked).toBe(false);
+		await act(async () => fireEvent.click(within(carte).getByRole('button', { name: 'Tout valider' })));
+		expect(envois).toEqual([{ route: 'valider', corps: { lignes: [0] } }]);
 	});
 });

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { avertissementNonCherchable, consigneATraiter, estIdMoteur, IDS_MOTEURS, NOMS_MOTEURS } from '@mnemo/commun';
-import { ROUTES, type ClaudeDesktopVue, type DocumentVue, type EtatModelesVue, type EntreeServieVue, type LueVue, type ReponseDocuments, type ReponseEcarteesToujours, type ReponseServis, type ReponseTraiter, type DonneesGraphe, type FicheVue, type FilVue, type ReponseLots, type ReponseMoteurs, type ProfilDetailVue, type ReponseEcritureSkill, type ReponseProfils, type SkillDetailVue, type ReponseQuotas, type ReponseValidationLot, type SessionTermineeVue, type SessionVue, type ReponseAccepterSures, type ReponseAnnulation, type ReponseMessageAJuger, type ReponseReponseMessage, type VueEntrainement } from '@mnemo/contrat';
+import { ROUTES, type ClaudeDesktopVue, type DocumentVue, type EtatModelesVue, type EntreeServieVue, type LueVue, type ReponseDocuments, type ReponseEcarteesToujours, type ReponseServis, type ReponseTraiter, type DonneesGraphe, type FicheVue, type FilVue, type LotVue, type ReponseLots, type ReponseMoteurs, type ProfilDetailVue, type ReponseEcritureSkill, type ReponseProfils, type SkillDetailVue, type ReponseQuotas, type ReponseValidationLot, type SessionTermineeVue, type SessionVue, type ReponseAccepterSures, type ReponseAnnulation, type ReponseMessageAJuger, type ReponseReponseMessage, type VueEntrainement } from '@mnemo/contrat';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ErreurApi } from '../../src/client/api.ts';
@@ -597,33 +597,39 @@ describe('mode démo', () => {
 			expect((await fil()).commits.length).toBe(12);
 		});
 
-		it('lots d’informations : doublons (dont une ligne à deux absorbées), suppression, confirmation, lot périmé ; valider (lignes choisies) ou rejeter diffuse `lots`, puis 404 ; périmé → 409, écarté', async () => {
+		it('lots : doublons (dont une ligne à deux absorbées), suppression, confirmation, lot périmé, fiches à supprimer ; valider (lignes choisies) ou rejeter diffuse `lots`, puis 404 ; périmé → 409, écarté', async () => {
 			const { api, connexion } = creerClientDemo();
 			const messages: string[] = [];
 			connexion.surMessage((m) => void ((m.type === 'lots' || m.type === 'memoire') && messages.push(m.type)));
 			const lire = async () => (await api.lire<ReponseLots>(ROUTES.lots)).lots;
 			const lots = await lire();
-			expect(lots.map((l) => [l.genre, l.lignes.length, l.perime])).toEqual([
+			expect(lots.map((l) => [l.genre, l.lignes.length, 'perime' in l ? l.perime : null])).toEqual([
 				['fusionner', 3, false],
 				['supprimer', 1, false],
 				['confirmer', 1, false],
 				['confirmer', 1, true],
+				['supprimer_fiches', 5, null],
 			]);
+			const doublons = lots[0]! as LotVue;
 			// une ligne de fusion qui absorbe deux informations
-			expect(lots[0]!.lignes.map((l) => ('absorber' in l.ligne ? l.ligne.absorber.length : 0))).toEqual([1, 1, 2]);
-			const doublons = lots[0]!;
+			expect(doublons.lignes.map((l) => ('absorber' in l.ligne ? l.ligne.absorber.length : 0))).toEqual([1, 1, 2]);
 			expect(doublons.fiche).toBe(STOCKS);
 			await expect(api.envoyer(`/api/lots/${doublons.id}/valider`, { lignes: [] })).rejects.toMatchObject({ statut: 400 });
 			const r = await api.envoyer<ReponseValidationLot>(`/api/lots/${doublons.id}/valider`, { lignes: [2, 0] });
 			expect(r.lignes).toEqual([0, 2]);
 			expect((await api.lire<FilVue>(ROUTES.fil, { jour: jour() })).commits.map((c) => c.message)).toContain(`mnemo: fusionne 2 informations ${STOCKS}`);
 			await api.envoyer(`/api/lots/${lots[1]!.id}/rejeter`, {});
-			expect((await lire()).map((l) => l.id)).toEqual([lots[2]!.id, lots[3]!.id]);
+			expect((await lire()).map((l) => l.id)).toEqual([lots[2]!.id, lots[3]!.id, lots[4]!.id]);
 			await expect(api.envoyer(`/api/lots/${doublons.id}/rejeter`, {})).rejects.toMatchObject({ statut: 404 });
 			// lot périmé : 409, et il est écarté
 			await expect(api.envoyer(`/api/lots/${lots[3]!.id}/valider`, { lignes: [0] })).rejects.toMatchObject({ statut: 409 });
+			expect((await lire()).map((l) => l.id)).toEqual([lots[2]!.id, lots[4]!.id]);
+			// lot de fiches : `fiche` vide, un commit
+			const fiches = await api.envoyer<ReponseValidationLot>(`/api/lots/${lots[4]!.id}/valider`, { lignes: [0, 1, 2] });
+			expect([fiches.fiche, fiches.lignes]).toEqual(['', [0, 1, 2]]);
+			expect((await api.lire<FilVue>(ROUTES.fil, { jour: jour() })).commits.map((c) => c.message)).toContain('mnemo: supprime 3 fiches');
 			expect((await lire()).map((l) => l.id)).toEqual([lots[2]!.id]);
-			expect(messages).toEqual(['lots', 'memoire', 'lots', 'lots']);
+			expect(messages).toEqual(['lots', 'memoire', 'lots', 'lots', 'lots', 'memoire']);
 		});
 
 		it('dépôt : réussi, puis 409 pour le même chemin ; l’archiviste reçoit « Traite le document »', async () => {

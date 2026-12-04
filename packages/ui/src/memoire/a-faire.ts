@@ -4,7 +4,7 @@
  * Le service n'expose pas de contradictions : aucun groupe pour elles. Le total fait la pastille de Mémoire, le compteur
  * de l'onglet Archiviste et le « N à faire » du tiroir.
  */
-import type { DocumentVue, DossierNonRattacheVue, LotVue } from '@mnemo/contrat';
+import type { DocumentVue, DossierNonRattacheVue, LotAArbitrerVue } from '@mnemo/contrat';
 import { useMemo } from 'react';
 import { useAujourdhui, useDocuments, useFil, useLots } from '../client/hooks.ts';
 import { propositionsDuFil, type Proposition } from '../archiviste/propositions.ts';
@@ -15,8 +15,8 @@ import { propositionsDuFil, type Proposition } from '../archiviste/propositions.
  */
 export type AFaire = {
 	propositions: readonly Proposition[];
-	/** Lots d'informations proposés par l'archiviste (fusions, suppressions, confirmations), à valider ou rejeter. */
-	lots: readonly LotVue[];
+	/** Lots proposés par l’archiviste (fusions, suppressions, confirmations d’informations ; fiches à supprimer), à valider ou rejeter. */
+	lots: readonly LotAArbitrerVue[];
 	/** Relit les lots (après une décision : le service diffuse aussi `lots`). */
 	rechargerLots(): void;
 	aTraiter: readonly DocumentVue[];

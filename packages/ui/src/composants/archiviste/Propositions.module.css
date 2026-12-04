@@ -190,3 +190,17 @@
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
 }
+
+/* Lot de fiches : chemin, portée et niveau sous le titre ; une fiche déjà supprimée est grisée. */
+.chemin {
+	font: 11px var(--mono);
+	color: var(--dim);
+}
+
+.deja {
+	color: var(--dim);
+}
+
+.deja .changement {
+	color: var(--dim);
+}

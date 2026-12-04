@@ -30,7 +30,7 @@ import {
 	type FicheVue,
 	type FilVue,
 	type GitDossierVue,
-	type LotVue,
+	type LotAArbitrerVue,
 	type ReponseLots,
 	type LiaisonMoteurVue,
 	type ReponseLiaisonMoteur,
@@ -593,10 +593,10 @@ export function useDocuments(tout: boolean): Ressource<ReponseDocuments> {
 }
 
 /**
- * Lots d'informations proposés par l'archiviste, en attente de l'utilisateur (« À arbitrer ») : relus quand la mémoire
- * change (un lot peut devenir périmé) et à chaque message `lots` (proposé, validé, rejeté, écarté).
+ * Lots proposés par l'archiviste (informations, fiches à supprimer), en attente de l'utilisateur (« À arbitrer ») : relus
+ * quand la mémoire change (un lot peut devenir périmé) et à chaque message `lots` (proposé, validé, rejeté, écarté).
  */
-export function useLots(): Ressource<LotVue[]> {
+export function useLots(): Ressource<LotAArbitrerVue[]> {
 	const { api, connexion } = useClient();
 	const base = useRessource('lots', async () => (await api.lire<ReponseLots>(ROUTES.lots)).lots, { memoire: true });
 	const { recharger } = base;

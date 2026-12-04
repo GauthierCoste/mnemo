@@ -6,7 +6,7 @@ import { entretenir } from '../../src/application/entretenir.ts';
 import type { DemandeLotDInformations as DemandeLot } from '../../src/application/entretenir.ts';
 import { appeler, jusqua, serviceFaux } from '../aides/service-faux.ts';
 import type { ContexteService } from '../aides/service-faux.ts';
-import { ligne, remplir } from '../aides/memoire-lots.ts';
+import { fiche, ligne, remplir } from '../aides/memoire-lots.ts';
 
 const ACME = 'clients/acme.md';
 const chemin = (route: string, id: string) => route.replace(':id', encodeURIComponent(id));
@@ -82,7 +82,7 @@ describe('routes des lots d\'informations', () => {
 	it('une information visée a changé depuis la proposition : 409, le lot est écarté', async () => {
 		const { c, id } = await avecLot('supprimer', [{ ancre: 'f-0005' }]);
 		c.dep.fichiers.set(ACME, c.dep.fichiers.get(ACME)!.replace('s\'appelle Corbano', 's\'appelle Corbani'));
-		expect(((await api(c).get(ROUTES.lots)).corps as ReponseLots).lots[0]!.perime).toBe(true);
+		expect(((await api(c).get(ROUTES.lots)).corps as ReponseLots).lots[0]).toMatchObject({ perime: true });
 		expect((await api(c).post(chemin(ROUTES.lotValider, id), { lignes: [0] })).statut).toBe(409);
 		expect(c.dep.commits).toEqual([]);
 		expect(((await api(c).get(ROUTES.lots)).corps as ReponseLots).lots).toEqual([]);
@@ -126,5 +126,50 @@ describe('routes des lots d\'informations', () => {
 		const avant = recus.filter((m) => m.type === 'lots').length;
 		expect((await api(c).post(chemin(ROUTES.lotRejeter, id))).statut).toBe(200);
 		expect(await jusqua(() => recus.filter((m) => m.type === 'lots').length > avant, 2000)).toBe(true);
+	});
+});
+
+describe('routes des lots de fiches', () => {
+	const A = 'consignes/ecrans-a.md';
+	const B = 'consignes/ecrans-b.md';
+
+	/** Deux consignes, B cite A : un lot qui supprime les deux. */
+	async function avecLotDeFiches(): Promise<{ c: ContexteService; id: string }> {
+		const c = await serviceFaux();
+		remplir(c.dep);
+		c.dep.fichiers.set(A, fiche('consigne', 'Ecrans A', '\nToujours vérifier les écrans dans le navigateur.\n', 'portee: globale\nniveau: rappelee\n'));
+		c.dep.fichiers.set(B, fiche('consigne', 'Ecrans B', '\nRelire les écrans, comme le dit [[consignes/ecrans-a]].\n', 'portee: projet:Zephyr\nniveau: toujours\n'));
+		const r = await entretenir(c.dep, { action: 'proposer_lot', genre: 'supprimer_fiches', lignes: [{ fiche: A }, { fiche: B }], motif: 'Consignes en doublon' });
+		if (r.statut !== 'lot_propose') throw new Error('lot refusé');
+		return { c, id: r.lot };
+	}
+
+	it('GET lots : le lot de fiches, chaque ligne avec son titre, son type, sa portée et son niveau', async () => {
+		const { c, id } = await avecLotDeFiches();
+		const r = await api(c).get(ROUTES.lots);
+		expect(r.statut).toBe(200);
+		const { lots } = r.corps as ReponseLots;
+		expect(lots).toHaveLength(1);
+		expect(lots[0]).toMatchObject({
+			id,
+			genre: 'supprimer_fiches',
+			motif: 'Consignes en doublon',
+			session: null,
+			lignes: [
+				{ indice: 0, fiche: A, titre: 'Ecrans A', type: 'consigne', portee: 'globale', niveau: 'rappelee', redirection: null, citeePar: 1, motif: null, deja: false },
+				{ indice: 1, fiche: B, titre: 'Ecrans B', type: 'consigne', portee: 'projet:Zephyr', niveau: 'toujours', redirection: null, citeePar: 0, motif: null, deja: false },
+			],
+		});
+	});
+
+	it('valider : 200 avec `fiche` vide, un commit, les fiches et le lot disparaissent', async () => {
+		const { c, id } = await avecLotDeFiches();
+		const r = await api(c).post(chemin(ROUTES.lotValider, id), { lignes: [0, 1] });
+		expect(r.statut).toBe(200);
+		expect(r.corps).toMatchObject({ id, fiche: '', lignes: [0, 1] } satisfies Partial<ReponseValidationLot>);
+		expect(c.dep.fichiers.has(A)).toBe(false);
+		expect(c.dep.fichiers.has(B)).toBe(false);
+		expect(c.dep.commits.map((m) => m.message)).toEqual(['mnemo: supprime 2 fiches']);
+		expect(((await api(c).get(ROUTES.lots)).corps as ReponseLots).lots).toEqual([]);
 	});
 });
