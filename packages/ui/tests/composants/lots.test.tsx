@@ -353,7 +353,7 @@ const FICHES: LotDeFichesVue = {
 			portee: 'globale',
 			niveau: 'rappelee',
 			extrait: 'Toujours vérifier les écrans dans le navigateur.',
-			redirection: { chemin: 'consignes/Recette.md', titre: 'Recette' },
+			redirection: { chemin: 'consignes/Recette.md', titre: 'Recette', existe: true },
 			citeePar: 2,
 			dependDe: [],
 			motif: null,
@@ -434,13 +434,35 @@ describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
 		expect(envois).toEqual([{ route: 'valider', corps: { lignes: [0] } }]);
 	});
 
-	it('une fiche introuvable (titre absent) : son chemin pour libellé, lien qui n’ouvre rien', async () => {
-		const lot: LotDeFichesVue = { ...FICHES, lignes: FICHES.lignes.map((l) => (l.indice === 1 ? { ...l, titre: null } : l)) };
+	it('une fiche introuvable (type absent) : son chemin pour libellé, lien qui n’ouvre rien', async () => {
+		const lot: LotDeFichesVue = { ...FICHES, lignes: FICHES.lignes.map((l) => (l.indice === 1 ? { ...l, titre: null, type: null } : l)) };
 		monter({ lots: [lot], valider: validerFiches });
 		const carte = await carteDuLot('3 suppressions de fiches proposées');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		expect(within(carte).getByRole('checkbox', { name: 'notes/Vieux carnet.md' })).toBeTruthy();
 		const lien = within(carte).getByRole('button', { name: 'notes/Vieux carnet.md' });
 		expect(lien.getAttribute('title')).toBeNull();
+	});
+
+	it('une fiche sans titre, présente : son chemin pour libellé, lien qui l’ouvre ; une redirection sans titre qui existe s’ouvre aussi', async () => {
+		const lot: LotDeFichesVue = {
+			...FICHES,
+			lignes: FICHES.lignes.map((l) =>
+				l.indice === 1 ? { ...l, titre: null } : l.indice === 0 ? { ...l, redirection: { chemin: 'consignes/Recette.md', titre: null, existe: true } } : l,
+			),
+		};
+		monter({ lots: [lot], valider: validerFiches });
+		const carte = await carteDuLot('3 suppressions de fiches proposées');
+		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
+		expect(within(carte).getByRole('button', { name: 'notes/Vieux carnet.md' }).getAttribute('title')).toBe('notes/Vieux carnet.md');
+		expect(within(carte).getByRole('button', { name: 'Recette' }).getAttribute('title')).toBe('consignes/Recette.md');
+	});
+
+	it('une redirection qui n’existe plus : lien qui n’ouvre rien', async () => {
+		const lot: LotDeFichesVue = { ...FICHES, lignes: FICHES.lignes.map((l) => (l.indice === 0 ? { ...l, redirection: { chemin: 'consignes/Recette.md', titre: null, existe: false } } : l)) };
+		monter({ lots: [lot], valider: validerFiches });
+		const carte = await carteDuLot('3 suppressions de fiches proposées');
+		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
+		expect(within(carte).getByRole('button', { name: 'Recette' }).getAttribute('title')).toBeNull();
 	});
 });

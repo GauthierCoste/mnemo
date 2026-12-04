@@ -28,11 +28,12 @@ export type DemandeLotDeFiches = { action: 'proposer_lot'; genre: 'supprimer_fic
 
 /**
  * Une ligne d'un lot de fiches en attente, pour la revoir. `fiche` : son chemin actuel (elle est suivie par son `id` si elle
- * a été déplacée ; le chemin de la proposition si elle n'existe plus) ; `titre`, `type` (null : fiche absente) ; `portee`,
- * `niveau` : d'une consigne seulement ; `extrait` : sa synthèse, sinon le début de son corps (300 caractères au plus) ;
- * `redirection` : la fiche vers laquelle ses liens seraient réécrits (`titre` null : absente) ; `citeePar` : nombre de
- * fiches qui la citent ; `dependDe` : indices des lignes sans lesquelles elle ne se valide pas ; `motif` : pourquoi elle ne
- * s'appliquerait pas, même avec ces lignes (null sinon) ; `deja` : aucune fiche ne porte plus son `id`, rien à appliquer.
+ * a été déplacée ; le chemin de la proposition si elle n'existe plus) ; `titre` (null : absente ou sans titre), `type`
+ * (null : fiche absente) ; `portee`, `niveau` : d'une consigne seulement ; `extrait` : sa synthèse, sinon le début de son corps (300 caractères au plus) ;
+ * `redirection` : la fiche vers laquelle ses liens seraient réécrits (`existe` : présente dans la mémoire ; `titre` null :
+ * absente ou sans titre) ; `citeePar` : nombre de fiches qui la citent ; `dependDe` : indices des lignes sans lesquelles
+ * elle ne se valide pas ; `motif` : pourquoi elle ne s'appliquerait pas, même avec ces lignes (null sinon) ; `deja` :
+ * aucune fiche ne porte plus son `id`, rien à appliquer.
  */
 export type LigneDeFicheDetaillee = {
 	indice: number;
@@ -43,7 +44,7 @@ export type LigneDeFicheDetaillee = {
 	portee: string | null;
 	niveau: string | null;
 	extrait: string;
-	redirection: { chemin: string; titre: string | null } | null;
+	redirection: { chemin: string; titre: string | null; existe: boolean } | null;
 	citeePar: number;
 	dependDe: number[];
 	motif: string | null;
@@ -241,7 +242,7 @@ export function detaillerLotDeFiches(dep: Dependances, lot: LotDeFiches, memoire
 		...reste,
 		lignes: lignes.map((ligne, indice): LigneDeFicheDetaillee => {
 			const chemin = etat.actuels[indice] ?? null;
-			const redirection = ligne.redirection === undefined ? null : { chemin: ligne.redirection, titre: titreDe(s.fiches.get(ligne.redirection)) };
+			const redirection = ligne.redirection === undefined ? null : { chemin: ligne.redirection, titre: titreDe(s.fiches.get(ligne.redirection)), existe: s.fiches.has(ligne.redirection) };
 			const vide = { indice, fiche: ligne.fiche, id: ligne.id, titre: null, type: null, portee: null, niveau: null, extrait: '', redirection, citeePar: 0, dependDe: [], motif: null };
 			if (etat.perdues[indice]) return { ...vide, motif: INTROUVABLE(ligne.fiche), deja: false };
 			if (chemin === null) return { ...vide, deja: true };

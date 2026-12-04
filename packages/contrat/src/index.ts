@@ -1055,9 +1055,10 @@ export type LotVue = {
  * Une ligne d'un lot de fiches à supprimer : `indice` (à renvoyer dans `lignes` pour la valider), `fiche` (chemin actuel,
  * suivi par son id ; celui de la proposition si `deja`), `id`, `titre` et `type` (null si `deja`), `portee` et `niveau`
  * (consigne seulement ; null sinon), `extrait` (synthèse, sinon début du corps, une ligne ; '' si `deja`), `redirection`
- * (la remplaçante vers laquelle les liens sont réécrits ; `titre` null : elle n'existe pas), `citeePar` (nombre de fiches
- * qui la citent, du lot comprises), `dependDe` (indices des lignes sans lesquelles elle ne se valide pas), `motif`
- * (pourquoi elle ne se validerait pas ; null sinon), `deja` (déjà supprimée : rien à appliquer).
+ * (la remplaçante vers laquelle les liens sont réécrits ; `existe` faux : elle n'existe pas ; `titre` null : absente ou
+ * sans titre), `citeePar` (nombre de fiches qui la citent, du lot comprises), `dependDe` (indices des lignes sans
+ * lesquelles elle ne se valide pas), `motif` (pourquoi elle ne se validerait pas ; null sinon), `deja` (déjà supprimée :
+ * rien à appliquer). Une fiche sans titre a `titre` null mais un `type` : seul `type` null dit qu'elle est absente.
  */
 export type LigneDeFicheVue = {
 	indice: number;
@@ -1068,7 +1069,7 @@ export type LigneDeFicheVue = {
 	portee: string | null;
 	niveau: string | null;
 	extrait: string;
-	redirection: { chemin: string; titre: string | null } | null;
+	redirection: { chemin: string; titre: string | null; existe: boolean } | null;
 	citeePar: number;
 	dependDe: number[];
 	motif: string | null;

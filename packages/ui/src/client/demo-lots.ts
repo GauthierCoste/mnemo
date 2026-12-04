@@ -164,7 +164,7 @@ export function lotsDemo(maintenant: number): LotAArbitrerVue[] {
 					portee: 'stack:symfony',
 					niveau: 'rappelee',
 					extrait: 'Un contrôleur Symfony valide, délègue, répond : aucune requête Doctrine dans un contrôleur.',
-					redirection: { chemin: 'stacks/Symfony.md', titre: 'Symfony' },
+					redirection: { chemin: 'stacks/Symfony.md', titre: 'Symfony', existe: true },
 					citeePar: 1,
 				}),
 				ligneDeFiche(1, {

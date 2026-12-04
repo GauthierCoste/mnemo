@@ -314,8 +314,8 @@ function LigneDeFiche(p: { ligne: LigneDeFicheVue; cochee: boolean; avec: readon
 						{ligne.deja ? (
 							<bdi>{titre}</bdi>
 						) : (
-							// fiche introuvable (titre null) : son chemin, et un lien qui le dit au lieu d'ouvrir une fiche absente
-							<LienFiche ecrit={`${ligne.fiche}|${ligne.titre ?? ligne.fiche}`} chemin={ligne.titre === null ? null : ligne.fiche} ouvrir={p.ouvrir} />
+							// fiche introuvable (type null ; une fiche sans titre existe) : son chemin, et un lien qui le dit au lieu d'ouvrir une fiche absente
+							<LienFiche ecrit={`${ligne.fiche}|${ligne.titre ?? ligne.fiche}`} chemin={ligne.type === null ? null : ligne.fiche} ouvrir={p.ouvrir} />
 						)}
 					</span>
 				</span>
@@ -334,7 +334,7 @@ function LigneDeFiche(p: { ligne: LigneDeFicheVue; cochee: boolean; avec: readon
 					{redirection !== null && (
 						<>
 							{t.remplaceePar}{' '}
-							<LienFiche ecrit={`${redirection.chemin}|${redirection.titre ?? titreFiche(redirection.chemin)}`} chemin={redirection.titre === null ? null : redirection.chemin} ouvrir={p.ouvrir} />
+							<LienFiche ecrit={`${redirection.chemin}|${redirection.titre ?? titreFiche(redirection.chemin)}`} chemin={redirection.existe ? redirection.chemin : null} ouvrir={p.ouvrir} />
 						</>
 					)}
 					{redirection !== null && ligne.citeePar > 0 && t.separateur}

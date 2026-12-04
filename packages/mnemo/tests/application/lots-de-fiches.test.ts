@@ -138,6 +138,16 @@ describe('revoir et valider un lot de fiches (utilisateur)', () => {
 		expect(dep.fichiers.get('notes/index.md')).not.toContain('[[notes/vieux]]');
 	});
 
+	it('fiche et redirection sans titre : `titre` null mais `type` donné et redirection `existe` ; redirection partie : `existe` faux', async () => {
+		const dep = memoire();
+		dep.fichiers.set('notes/sans-titre.md', '---\nid: 01SANSTITRE\ntype: sujet\nupdated: 2026-11-01\n---\nUne note sans titre.\n');
+		dep.fichiers.set('notes/cible-nue.md', '---\nid: 01CIBLENUE\ntype: sujet\nupdated: 2026-11-01\n---\nLa remplaçante, sans titre.\n');
+		const id = await proposer(dep, [{ fiche: 'notes/sans-titre.md', redirection: 'notes/cible-nue.md' }]);
+		expect((await lotDeFiches(dep, id)).lignes[0]).toMatchObject({ titre: null, type: 'sujet', redirection: { chemin: 'notes/cible-nue.md', titre: null, existe: true }, deja: false });
+		dep.fichiers.delete('notes/cible-nue.md');
+		expect((await lotDeFiches(dep, id)).lignes[0]).toMatchObject({ type: 'sujet', redirection: { chemin: 'notes/cible-nue.md', titre: null, existe: false } });
+	});
+
 	it('consigne déplacée depuis la proposition : la ligne suit son `id`, et c\'est le nouveau chemin qui est supprimé', async () => {
 		const dep = memoire();
 		const id = await proposer(dep, [{ fiche: A }, { fiche: B }]);
