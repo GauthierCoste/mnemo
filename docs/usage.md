@@ -1022,7 +1022,10 @@ list, and the archivist sees its fate at its next proposal. A new proposal on th
 that note that are stale, and only those. Batches recorded before these fingerprints keep the former rule: stale as soon
 as the note's text changed. Deleting a fact: the links to it lose their anchor, and a fact it struck out keeps its date
 without the reference; a live fact still to confirm that contradicts it makes the batch refused until that contradiction
-is decided.
+is decided. A batch of notes to delete (`supprimer_fiches`) is one commit too (`mnemo: supprime <path>`, or `mnemo: supprime <n>
+fiches`); it never goes stale when a note changes (you decide on the note as shown), a moved or renamed note is followed
+by its `id`, and a checked line that needs another line of the batch (a note cited only by it, a folder note and its
+notes) is refused until that line is checked too.
 
 **Several sources and confidence.** An information can have several sources (first `src:` mention, then corroboration
 lines). Its `confiance` cumulates them: 1 − Π(1 − cᵢ), where cᵢ is the reliability of each distinct source, capped at 0.9
