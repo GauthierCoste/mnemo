@@ -8,9 +8,11 @@ import { cleDeCasse, ficheDeDossier, nomDeLaFiche, positionDeFiche } from './che
 import { estExpire, perimeLeDe } from './elements.ts';
 import type { Fait } from './fait.ts';
 import type { Fiche } from './fiche.ts';
+import { lireConsigne } from './consigne.ts';
 import { liensEcrits } from './liens-ecrits.ts';
 import { estLotDeFiches, lotPerime } from './lot.ts';
 import type { Lot, LotDInformations } from './lot.ts';
+import { CLE_PORTEE, ecrirePortee, lirePortee, PORTEE_GLOBALE } from './portee.ts';
 import { CLE_A_TRAITER, descripteurDeSource } from './source.ts';
 import { tronquerTexte } from './texte.ts';
 
@@ -29,6 +31,7 @@ export const RUBRIQUES = [
 	'sources_non_citees',
 	'categories_rares',
 	'nom_titre',
+	'consignes_sans_lieu',
 	'lots_en_attente',
 ] as const;
 export type Rubrique = (typeof RUBRIQUES)[number];
@@ -402,12 +405,35 @@ function nomTitre(c: Contexte): string[] {
 }
 
 /**
- * Lots proposés en attente de l'utilisateur, par fiche puis par date de proposition : identifiant, genre, nombre de
- * lignes, motif ; « périmé » si une information visée a changé depuis (ou la fiche n'existe plus, `lotPerime`) : il sera
- * refusé, à reproposer. Les lots de fiches n'y sont pas.
+ * Consignes à portée nommée (projet, client, stack) qu'aucun lieu ne déclare : jamais injectées. Même comparaison que
+ * l'injection (égalité de chaînes, casse comprise) avec les portées que déclarent les fiches qui ne sont ni consigne ni profil.
+ */
+function consignesSansLieu(c: Contexte): string[] {
+	const declarees = new Set<string>();
+	for (const f of c.fiches) {
+		if (f.fiche.type === 'consigne' || f.fiche.type === 'profil') continue;
+		const lue = lirePortee(f.fiche.donnees[CLE_PORTEE]);
+		if (lue.genre !== 'invalide' && lue.genre !== PORTEE_GLOBALE) declarees.add(ecrirePortee(lue));
+	}
+	const entrees: string[] = [];
+	for (const f of c.fiches) {
+		if (f.fiche.type !== 'consigne') continue;
+		const { portee } = lireConsigne(f.fiche);
+		if (portee.genre === 'invalide' || portee.genre === PORTEE_GLOBALE) continue;
+		const texte = ecrirePortee(portee);
+		if (!declarees.has(texte)) entrees.push(`${f.chemin} : ${texte} — aucun lieu ne la déclare, jamais injectée`);
+	}
+	return entrees;
+}
+
+/**
+ * Lots proposés en attente de l'utilisateur : d'abord ceux d'informations, par fiche puis par date de proposition
+ * (identifiant, genre, nombre de lignes, motif ; « périmé » si une information visée a changé depuis, ou si la fiche
+ * n'existe plus, `lotPerime` : il sera refusé, à reproposer), puis ceux de fiches, par date de proposition.
  */
 function lotsEnAttente(c: Contexte): string[] {
-	return (c.lots ?? [])
+	const lots = c.lots ?? [];
+	const informations = lots
 		.filter((l): l is LotDInformations => !estLotDeFiches(l))
 		.sort((a, b) => parPointsDeCode(a.fiche, b.fiche) || a.proposeMs - b.proposeMs)
 		.map((l) => {
@@ -415,6 +441,11 @@ function lotsEnAttente(c: Contexte): string[] {
 			const perime = lotPerime(l, f?.texte ?? null, f?.fiche.faits ?? null);
 			return `${l.fiche} : lot ${l.id} (${l.genre}, ${l.lignes.length} ligne(s)) « ${extrait(l.motif)} »${perime ? ' — périmé : une information visée a changé, à reproposer' : ''}`;
 		});
+	const fiches = lots
+		.filter(estLotDeFiches)
+		.sort((a, b) => a.proposeMs - b.proposeMs)
+		.map((l) => `lot ${l.id} (${l.genre}, ${l.lignes.length} fiche(s)) « ${extrait(l.motif)} »`);
+	return [...informations, ...fiches];
 }
 
 const CALCULS: Record<Rubrique, (c: Contexte) => string[]> = {
@@ -432,6 +463,7 @@ const CALCULS: Record<Rubrique, (c: Contexte) => string[]> = {
 	sources_non_citees: sourcesNonCitees,
 	categories_rares: categoriesRares,
 	nom_titre: nomTitre,
+	consignes_sans_lieu: consignesSansLieu,
 	lots_en_attente: lotsEnAttente,
 };
 
