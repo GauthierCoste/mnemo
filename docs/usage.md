@@ -956,7 +956,7 @@ When `supprimer` or `fusionner` rewrites a link written by title, alias or name 
 the old text becomes the display alias (`[[clients/acme|Acme Corp]]`). Relations of a rewritten note that become identical
 (same verb, same target) are kept once.
 
-Renaming or moving stays `deplacer`. Refused: profiles, instructions (`consigne`, changed only with the user's consent),
+Renaming or moving stays `deplacer`. Refused: profiles, instructions (`consigne`, changed only with the user's consent; to remove one, see the `supprimer_fiches` batch below),
 `profils/` and `skills/`, the note of a folder that still holds other notes; `corriger_lien` is refused in those notes
 too, and so is a `redirection` to one of them when the deleted note carries import origins. Links to a deleted or merged note that sit in one of them are still rewritten (otherwise they would break), and the
 result lists those notes for the user. Struck-out facts are never purged.
@@ -1002,6 +1002,12 @@ Besides notes, `entretenir` acts on the information lines of a note (the `ancre`
   `supprimer` or `confirmer` (`{ ancre }`) on one note. The whole batch is tried on the note, then only recorded: the
   archivist never deletes or confirms an information itself. At most 50 batches wait; an information can be in only one
   pending batch.
+- `proposer_lot` with `genre` `supprimer_fiches` (`lignes`: 1 to 200 `{ fiche, redirection? }`, `motif`, no `id`) proposes
+  to delete several notes, instructions (`consigne`) included; profiles and `skills/` are refused. Nothing is written
+  until you validate, all or part of it. A note cited by notes outside the batch needs a `redirection`, to which those
+  links are rewritten. The `consignes_sans_lieu` section of `diagnostiquer` lists instructions whose named scope
+  (`projet:`, `client:`, `stack:`) no place declares: they are never injected, and the archivist handles them with
+  this batch. `supprimer` on an instruction alone stays refused.
 
 **Validating a batch.** Pending batches appear in Memory › Archivist, under « To decide » (they count in the badges).
 **Tout valider** applies every line; **Revoir** shows each line before and after, with a checkbox: **Valider N lignes**

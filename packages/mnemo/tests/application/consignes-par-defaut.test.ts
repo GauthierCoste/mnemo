@@ -114,6 +114,6 @@ describe('consignes par défaut qui suivent le code', () => {
 	it('rappel : une consigne par défaut modifiée doit rejoindre ANCIENNES_CONSIGNES', () => {
 		const message = 'consigne par défaut modifiée : ajoutez l\'ancienne à ANCIENNES_CONSIGNES puis mettez à jour cette empreinte';
 		expect(empreinte(CONSIGNE_TRAVAIL_PAR_DEFAUT), message).toBe('07b9ed22a023cfee');
-		expect(empreinte(CONSIGNE_ARCHIVISTE_PAR_DEFAUT), message).toBe('859db6c57a51c105');
+		expect(empreinte(CONSIGNE_ARCHIVISTE_PAR_DEFAUT), message).toBe('ea386e78f99a4782');
 	});
 });
