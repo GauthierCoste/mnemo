@@ -970,7 +970,8 @@ close wording, same numbers; a pair noted as `contredit` is left out), notes ove
 with the same document or never cited, rare categories (used twice at most, high-stake ones aside), file name different
 from the title (folder notes aside), **consignes sans lieu** (instructions whose named scope no place declares: never
 injected) and **lots en attente** (pending batches: note, batch, kind, number of lines, reason, and
-"périmé" when an information it targets changed since the proposal). `rubriques` picks sections, `limite` the entries
+"périmé" when an information it targets changed since the proposal; a batch of notes shows « n fiche(s) » instead of a
+note). `rubriques` picks sections, `limite` the entries
 shown per section (20 by default, 1 to 200); profiles, instructions, `profils/` and `skills/` are only checked for broken links. Nothing is
 written, synchronised or extracted.
 
@@ -1025,7 +1026,8 @@ without the reference; a live fact still to confirm that contradicts it makes th
 is decided. A batch of notes to delete (`supprimer_fiches`) is one commit too (`mnemo: supprime <path>`, or `mnemo: supprime <n>
 fiches`); it never goes stale when a note changes (you decide on the note as shown), a moved or renamed note is followed
 by its `id`, and a checked line that needs another line of the batch (a note cited only by it, a folder note and its
-notes) is refused until that line is checked too.
+notes) is refused until that line is checked too. In a batch of notes, a line that comes with a reason (it would not
+apply as it stands) starts unchecked and is left out of **Tout valider**.
 
 **Several sources and confidence.** An information can have several sources (first `src:` mention, then corroboration
 lines). Its `confiance` cumulates them: 1 − Π(1 − cᵢ), where cᵢ is the reliability of each distinct source, capped at 0.9
