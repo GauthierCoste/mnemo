@@ -388,7 +388,9 @@ describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
 		expect(within(carte).getByText('Consignes en doublon.')).toBeTruthy();
 		expect(within(carte).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tout valider', 'Revoir', 'Rejeter']);
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
+		// la puce de type : pour une consigne seulement
 		expect(within(carte).getByText('Consigne')).toBeTruthy();
+		expect(within(carte).queryByText('sujet')).toBeNull();
 		expect(within(carte).getByText('consignes/Ecrans verifies.md · portée globale · niveau rappelée')).toBeTruthy();
 		const changements = [...carte.querySelectorAll('.changement')].map((e) => e.textContent);
 		expect(changements).toContain('Remplacée par Recette · Citée par 2 fiches');
@@ -430,5 +432,15 @@ describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
 		expect((within(carte).getByRole('checkbox', { name: 'Vieux carnet' }) as HTMLInputElement).checked).toBe(false);
 		await act(async () => fireEvent.click(within(carte).getByRole('button', { name: 'Tout valider' })));
 		expect(envois).toEqual([{ route: 'valider', corps: { lignes: [0] } }]);
+	});
+
+	it('une fiche introuvable (titre absent) : son chemin pour libellé, lien qui n’ouvre rien', async () => {
+		const lot: LotDeFichesVue = { ...FICHES, lignes: FICHES.lignes.map((l) => (l.indice === 1 ? { ...l, titre: null } : l)) };
+		monter({ lots: [lot], valider: validerFiches });
+		const carte = await carteDuLot('3 suppressions de fiches proposées');
+		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
+		expect(within(carte).getByRole('checkbox', { name: 'notes/Vieux carnet.md' })).toBeTruthy();
+		const lien = within(carte).getByRole('button', { name: 'notes/Vieux carnet.md' });
+		expect(lien.getAttribute('title')).toBeNull();
 	});
 });

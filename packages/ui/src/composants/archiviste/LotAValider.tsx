@@ -261,8 +261,9 @@ function LigneDuLot(p: { ligne: LigneDeLotVue; genre: GenreLotDInformationsVue; 
 }
 
 /**
- * Les lignes d'un lot de fiches dans « Revoir » : une par fiche (case, type, titre en lien), son chemin, sa portée et son
- * niveau (consigne), son extrait, sa remplaçante et ses citations, les lignes à cocher avec elle, puis son motif.
+ * Les lignes d'un lot de fiches dans « Revoir » : une par fiche (case, puce « Consigne » pour une consigne seulement, titre
+ * en lien ; fiche introuvable : son chemin), son chemin, sa portée et son niveau (consigne), son extrait, sa remplaçante et
+ * ses citations, les lignes à cocher avec elle, puis son motif.
  */
 function LignesDuLotDeFiches(p: { lot: LotDeFichesVue; cochees: readonly number[]; desactive: boolean; surCocher(indice: number, coche: boolean): void }): ReactNode {
 	const t = useTextes().archiviste.lots;
@@ -304,12 +305,19 @@ function LigneDeFiche(p: { ligne: LigneDeFicheVue; cochee: boolean; avec: readon
 			<div className={s.case}>
 				<input type="checkbox" checked={p.cochee && !ligne.deja} disabled={p.desactive || ligne.deja} aria-labelledby={idTexte} onChange={(e) => p.surCocher(e.target.checked)} />
 				<span className={s.enonce}>
-					{ligne.type !== null && (
-						<Puce className={s.categorie} couleur={consigne ? 'accent' : undefined}>
-							<bdi>{consigne ? t.consigne : ligne.type}</bdi>
+					{consigne && (
+						<Puce className={s.categorie} couleur="accent">
+							<bdi>{t.consigne}</bdi>
 						</Puce>
 					)}
-					<span id={idTexte}>{ligne.deja ? <bdi>{titre}</bdi> : <LienFiche ecrit={`${ligne.fiche}|${titre}`} chemin={ligne.fiche} ouvrir={p.ouvrir} />}</span>
+					<span id={idTexte}>
+						{ligne.deja ? (
+							<bdi>{titre}</bdi>
+						) : (
+							// fiche introuvable (titre null) : son chemin, et un lien qui le dit au lieu d'ouvrir une fiche absente
+							<LienFiche ecrit={`${ligne.fiche}|${ligne.titre ?? ligne.fiche}`} chemin={ligne.titre === null ? null : ligne.fiche} ouvrir={p.ouvrir} />
+						)}
+					</span>
 				</span>
 			</div>
 			<span className={cx(s.changement, s.chemin)}>
