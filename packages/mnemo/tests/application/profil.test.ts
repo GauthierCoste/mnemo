@@ -45,6 +45,7 @@ describe('profil travail', () => {
 		expect(CONSIGNE_TRAVAIL_PAR_DEFAUT.length).toBeLessThanOrEqual(2000);
 		expect(CONSIGNE_TRAVAIL_PAR_DEFAUT).toContain(PHRASE_RELATIONS);
 		expect(CONSIGNE_ARCHIVISTE_PAR_DEFAUT).toContain(PHRASE_RELATIONS);
+		expect(CONSIGNE_ARCHIVISTE_PAR_DEFAUT).toContain('supprimer_fiches');
 		for (const outil of ['chercher', 'lister', 'lire', 'voisins', 'contexte', 'proposer', 'apresProches', 'remplace', 'declare', '<donnees>']) {
 			expect(CONSIGNE_TRAVAIL_PAR_DEFAUT).toContain(outil);
 		}
