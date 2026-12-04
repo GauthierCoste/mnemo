@@ -5,6 +5,7 @@
 import { ROUTES } from '@mnemo/contrat';
 import type { MessageServeur, ReponseLots, ReponseRejetLot, ReponseValidationLot } from '@mnemo/contrat';
 import { lotsEnAttente, rejeterLot, validerLot } from '../../application/lots.ts';
+import type { LotDetaille } from '../../application/lots.ts';
 import type { Dependances } from '../../application/ports.ts';
 import { estObjet } from '../../domaine/valeurs.ts';
 import { ErreurHttp } from './routes.ts';
@@ -29,7 +30,11 @@ export function routesLots(dep: Dependances, diffuser: (m: MessageServeur) => vo
 		{
 			methode: 'GET',
 			chemin: ROUTES.lots,
-			action: async () => ({ statut: 200, corps: { lots: await lotsEnAttente(dep) } satisfies ReponseLots }),
+			action: async () => {
+				// les lots de fiches à supprimer n'ont pas encore leur vue dans le contrat : seuls les lots d'informations sont servis
+				const lots = (await lotsEnAttente(dep)).filter((l): l is LotDetaille => l.genre !== 'supprimer_fiches');
+				return { statut: 200, corps: { lots } satisfies ReponseLots };
+			},
 		},
 		{
 			methode: 'POST',

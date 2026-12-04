@@ -319,7 +319,7 @@ function outils(dep: Dependances, positionCourante: () => Promise<Position>, phr
 			},
 		},
 		entretenir: {
-			description: 'Ménage de la mémoire, un commit par action (détail : champ `action`). Fiches : `supprimer` (refusé si citée, sauf `redirection`), `fusionner` `id` `dans` une autre, `corriger_lien`. Informations (`ancre`) : `corroborer` (une `source` de plus), `retoucher_information` (la forme, jamais le sens), `deplacer_informations` (`ancres` `dans` une fiche), `proposer_lot`. Renommer : `deplacer`.',
+			description: 'Ménage de la mémoire, un commit par action. Fiches : `supprimer` (refusé si citée, sauf `redirection`), `fusionner` `id` `dans` une autre, `corriger_lien`. Informations (`ancre`) : `corroborer` (une `source` de plus), `retoucher_information` (la forme, jamais le sens), `deplacer_informations` (`ancres` `dans` une fiche), `proposer_lot` (informations ou fiches à supprimer). Renommer : `deplacer`.',
 			proprietes: proprietesDe('entretenir'),
 			lectureSeule: false,
 			action: async (brut) => {
