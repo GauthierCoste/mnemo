@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avecSensMemorise, chercher, chercherAvecAvis, chercherSansSynchro, chronologie, optionsOutils, VARIANTE_COMPLETE } from '../../src/application/chercher.ts';
+import { avecSensMemorise, BUDGET_OUTIL_MS, chercher, chercherAvecAvis, chercherSansSynchro, chronologie, optionsOutils, VARIANTE_COMPLETE } from '../../src/application/chercher.ts';
 import type { Requete, Variante } from '../../src/application/chercher.ts';
 import type { Dependances, FiltreIndex, OptionsModele, Reranker, Sens } from '../../src/application/ports.ts';
 import type { DemandeFait } from '../../src/application/proposer/fait.ts';
@@ -556,7 +556,7 @@ describe('chercher : sens, reranker, graphe', () => {
 	});
 });
 
-describe('hooks et proches : jamais de démarrage, budget court', () => {
+describe('hooks et proches : jamais de démarrage, budget borné', () => {
 
 	it('voisins mémorisés : mêmes résultats qu’un parcours par genre, un seul parcours', async () => {
 		const dep = await memoireDeReference();
@@ -585,7 +585,7 @@ describe('hooks et proches : jamais de démarrage, budget court', () => {
 		expect(parcours).toBe(3);
 	});
 
-	it('proches avant écriture : par les mots seuls (ni sens ni reranker)', async () => {
+	it('proches avant écriture : modèle lent, les mots décident dans le budget d\'un outil, jamais de démarrage ni de reranker', async () => {
 		const { dep } = await memoireParaphrase();
 		const lent = fauxSens();
 		lent.delaiMs = 5000;
@@ -595,9 +595,18 @@ describe('hooks et proches : jamais de démarrage, budget court', () => {
 		const debut = Date.now();
 		const proches = await prochesDeFait(dep, { genre: 'fait', fiche: 'a.md', texte: 'La voiture du client est rouge vif', nature: 'declare', source: { ref: 'oral', type: 'utilisateur' } } as DemandeFait);
 		expect(proches.map((t) => t.id)).toEqual(['a.md#^f-0001']);
-		expect(Date.now() - debut).toBeLessThan(250);
-		expect(lent.appels).toEqual([]);
+		expect(Date.now() - debut).toBeLessThan(BUDGET_OUTIL_MS + 200);
+		expect(lent.appels.every((a) => !a.options.demarrer)).toBe(true);
 		expect(reranker.appels).toEqual([]);
+	});
+
+	it('proches avant écriture : sans modèle, par les mots seuls et sans attendre', async () => {
+		const { dep } = await memoireParaphrase();
+		dep.sens = { modele: () => null, vecteurs: async () => null };
+		const debut = Date.now();
+		const proches = await prochesDeFait(dep, { genre: 'fait', fiche: 'a.md', texte: 'La voiture du client est rouge vif', nature: 'declare', source: { ref: 'oral', type: 'utilisateur' } } as DemandeFait);
+		expect(proches.map((t) => t.id)).toEqual(['a.md#^f-0001']);
+		expect(Date.now() - debut).toBeLessThan(250);
 	});
 });
 

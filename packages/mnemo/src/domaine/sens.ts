@@ -8,6 +8,14 @@ const PETIT_BOUTISTE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 type Voisin = { id: string; similarite: number };
 
+/**
+ * Cosinus (texte proposé, énoncé d'un fait, vectorisés sans préfixe) à partir duquel deux textes disent la même chose en
+ * d'autres mots, avant écriture. Mesuré sur la mémoire réelle (bge-m3, 12/2026) : informations réécrites en double 0,88
+ * et 0,92 (similarité de mots 0,33 et 0,53, sous `SEUIL_PROCHE`) ; informations distinctes de neuf fiches denses 0,81 au
+ * plus, une paire voisine à 0,855 (deux règles complémentaires : la montrer sert à les relier).
+ */
+export const SEUIL_PROCHE_SENS = 0.85;
+
 /** Vecteur de norme 1 ; un vecteur nul est rendu inchangé. */
 export function normaliser(v: Float32Array): Float32Array {
 	let somme = 0;

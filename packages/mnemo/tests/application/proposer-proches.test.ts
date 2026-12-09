@@ -4,7 +4,10 @@ import { deplacer } from '../../src/application/deplacer.ts';
 import { proposer } from '../../src/application/proposer.ts';
 import type { DemandeConsigne, DemandeFait } from '../../src/application/proposer.ts';
 import { prochesDeConsigne, prochesDeFait } from '../../src/application/proposer/proches.ts';
+import type { Sens } from '../../src/application/ports.ts';
+import { vectoriser } from '../../src/application/vectoriser.ts';
 import { fauxPorts } from '../aides/faux-ports.ts';
+import { vecteurFaux } from '../aides/faux-sens.ts';
 
 const P = 'projets/p/p.md';
 const SOURCE = { ref: 'réunion du 3 mars', type: 'utilisateur' } as const;
@@ -109,6 +112,68 @@ describe('proposer : proches avant écriture', () => {
 		await proposer(dep, consigne('Toujours relire les migrations avant de les appliquer en production', { portee: { genre: 'projet', nom: 'p' } }));
 		const r = await proposer(dep, consigne('Toujours relire les migrations avant de les appliquer en production svp'));
 		expect(r.statut).toBe('ecrit');
+	});
+});
+
+/** Faux sens : un texte qui contient un mot d'un concept reçoit le vecteur du concept (reformulations), les autres un vecteur à part. */
+function sensAConcepts(concepts: string[][]): Sens {
+	return {
+		modele: () => 'concepts@000000000001',
+		async vecteurs(textes) {
+			return textes.map((texte) => {
+				const minuscule = texte.toLowerCase();
+				const i = concepts.findIndex((mots) => mots.some((m) => minuscule.includes(m)));
+				return i < 0 ? vecteurFaux(texte) : vecteurFaux(`concept ${i}`);
+			});
+		},
+	};
+}
+
+describe('proposer : proches par le sens', () => {
+	// Similarité de mots 0,17 : sous SEUIL_PROCHE, la reformulation passait sans être montrée.
+	const EXISTANT = 'Ressource MCP à garder en tête : Cloudflare Code Mode, le modèle écrit un programme qui enchaîne les outils';
+	const REFORMULE = 'Dès qu\'un sujet MCP apparaît, relire le guide Code Mode de Cloudflare (exécution de code)';
+
+	async function memoire(sens: Sens) {
+		const dep = fauxPorts();
+		dep.sens = sens;
+		await proposer(dep, fait(EXISTANT));
+		await vectoriser(dep, { budgetMs: 60_000, demarrer: true });
+		return dep;
+	}
+
+	it('une reformulation (peu de mots communs, même sens) est rendue comme proche', async () => {
+		const dep = await memoire(sensAConcepts([['code mode']]));
+		const r = await proposer(dep, fait(REFORMULE));
+		expect(r.statut).toBe('proches');
+		if (r.statut === 'proches') expect(r.proches.map((v) => v.id)).toEqual([`${P}#^f-0001`]);
+	});
+
+	it('une information distincte sur le même sujet est écrite', async () => {
+		const dep = await memoire(sensAConcepts([['code mode']]));
+		const r = await proposer(dep, fait('Le serveur MCP de la recette tourne sous Debian'));
+		expect(r.statut).toBe('ecrit');
+	});
+
+	it('sans modèle de sens, les mots seuls décident : la reformulation est écrite', async () => {
+		const dep = await memoire({ modele: () => null, vecteurs: async () => null });
+		const r = await proposer(dep, fait(REFORMULE));
+		expect(r.statut).toBe('ecrit');
+	});
+
+	it('un modèle en panne n\'empêche jamais d\'écrire', async () => {
+		const dep = await memoire(sensAConcepts([['code mode']]));
+		dep.sens = { modele: () => 'x@1', vecteurs: async () => { throw new Error('panne'); } };
+		const r = await proposer(dep, fait(REFORMULE));
+		expect(r.statut).toBe('ecrit');
+	});
+
+	it('une consigne reformulée de même portée est rendue comme proche', async () => {
+		const dep = fauxPorts();
+		dep.sens = sensAConcepts([['co-authored']]);
+		await proposer(dep, consigne('Aucune ligne Co-Authored-By dans les commits, sur tous les projets'));
+		const proches = await prochesDeConsigne(dep, consigne('Les messages de commit ne portent jamais de mention Co-Authored-By'));
+		expect(proches).toHaveLength(1);
 	});
 });
 
