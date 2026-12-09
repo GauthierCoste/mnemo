@@ -41,7 +41,7 @@ your OK. Nothing leaves your machine except what each agent already sends to its
   bge-reranker-v2-m3 to reorder), about 1.6 GB of RAM, stopped when idle. Without them, search by words works fine.
 - **Sessions** started from Mnemo get what their engine reads (a generated plugin for Claude Code, the command line
   and hooks for Codex, an agent profile for Mistral Vibe). Hooks have short time limits and never block a session.
-- **Documents** (PDF, Word, `.eml`, `.mbox`, text) are indexed where they are, never copied; every fact points back to
+- **Documents** (PDF, Word, `.eml`, `.mbox`, HTML, text) are indexed where they are, never copied; every fact points back to
   its passage.
 
 The details are in the [usage guide](docs/usage.md).

@@ -4,7 +4,7 @@ import { estBinaire } from './encodage.ts';
  * Formats lus par un extracteur dédié (extensions en minuscules). Tout autre fichier est lu comme du texte, s'il en est ;
  * un fichier binaire d'un autre format est gardé, mais pas cherchable (`avertissementNonCherchable`).
  */
-export const EXTENSIONS_EXTRAITES = ['.pdf', '.docx', '.eml', '.mbox'] as const;
+export const EXTENSIONS_EXTRAITES = ['.pdf', '.docx', '.eml', '.mbox', '.html', '.htm'] as const;
 
 /** Extension du dernier segment du chemin, en minuscules (avec le point), ou null. */
 export function extensionDe(chemin: string): string | null {

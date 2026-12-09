@@ -1,5 +1,6 @@
 import type { Extracteur, Extracteurs } from '../../application/ports.ts';
 import { extracteurEmail } from './email.ts';
+import { extracteurHtml } from './html.ts';
 import { EXTENSIONS_EXTRAITES, extensionDe } from '../../domaine/source.ts';
 import { extracteurPdf } from './pdf.ts';
 import { extracteurTexte } from './texte.ts';
@@ -12,11 +13,14 @@ import { extracteurWord } from './word.ts';
  */
 export function extracteursReels(): Extracteurs {
 	const texte = extracteurTexte();
+	const html = extracteurHtml();
 	const dedies: Record<(typeof EXTENSIONS_EXTRAITES)[number], Extracteur> = {
 		'.pdf': extracteurPdf(),
 		'.docx': extracteurWord(),
 		'.eml': extracteurEmail('eml'),
 		'.mbox': extracteurEmail('mbox'),
+		'.html': html,
+		'.htm': html,
 	};
 	const parExtension = new Map<string, Extracteur>(Object.entries(dedies));
 	return { pour: (chemin) => parExtension.get(extensionDe(chemin) ?? '') ?? texte };

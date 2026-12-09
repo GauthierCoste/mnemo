@@ -332,7 +332,7 @@ function outils(dep: Dependances, positionCourante: () => Promise<Position>, phr
 			},
 		},
 		extraire_source: {
-			description: 'Référence un document du dossier (md, txt, pdf, docx, eml, mbox) par une fiche source, sans jamais le copier, et indexe ses passages pour `chercher`. `chemin` est relatif à la racine du dossier Mnemo. Rien de caché, sauf les instructions de Claude Code : tout CLAUDE.md et les .md sous un dossier .claude/. Réponse `proches` : quasi-copie existante, rien n\'est écrit.',
+			description: 'Référence un document du dossier (md, txt, html, pdf, docx, eml, mbox) par une fiche source, sans jamais le copier, et indexe ses passages pour `chercher`. `chemin` est relatif à la racine du dossier Mnemo. Rien de caché, sauf les instructions de Claude Code : tout CLAUDE.md et les .md sous un dossier .claude/. Réponse `proches` : quasi-copie existante, rien n\'est écrit.',
 			proprietes: proprietesDe('extraire_source'),
 			lectureSeule: false,
 			action: async (brut) => {

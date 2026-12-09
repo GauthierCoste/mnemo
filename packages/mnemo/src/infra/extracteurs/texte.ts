@@ -4,11 +4,13 @@ import type { DocumentExtrait, Extracteur } from '../../application/ports.ts';
 import { suivreBlocsDeCode } from '../../domaine/blocs-de-code.ts';
 import { extensionDe, EXTENSIONS_MARKDOWN } from '../../domaine/source.ts';
 import { metadonnee, nomDuFichier } from './commun.ts';
+import { metadonneesDuFrontmatter } from './frontmatter.ts';
 
 /**
  * Tout fichier texte (Markdown, texte brut, CSV, YAML…) : décodé en flux par `lireTexte` (marque d'ordre des octets, UTF-8,
  * sinon Windows-1252, signalé), arrêté à `texteMax` caractères (`TEXTE_MAX_DOCUMENT`) : le reste du fichier n'est jamais
- * lu, et l'extraction le signale. Un fichier binaire est refusé (« ne sera pas cherchable »).
+ * lu, et l'extraction le signale. Un fichier binaire est refusé (« ne sera pas cherchable »). Un Markdown prend titre,
+ * auteur et date dans son frontmatter (`metadonneesDuFrontmatter`) ; sans titre là, son premier « # ».
  */
 export function extracteurTexte(options: { texteMax?: number } = {}): Extracteur {
 	const texteMax = options.texteMax ?? TEXTE_MAX_DOCUMENT;
@@ -16,14 +18,15 @@ export function extracteurTexte(options: { texteMax?: number } = {}): Extracteur
 		async extraire(chemin, contenu): Promise<DocumentExtrait> {
 			const { texte: markdown, coupe, avertissements } = await lireTexte(chemin, contenu, texteMax);
 			const tous = coupe ? [...avertissements, texteCoupe(texteMax)] : avertissements;
-			const titre = premierTitre(markdown);
+			const estMarkdown = EXTENSIONS_MARKDOWN.includes(extensionDe(chemin) ?? '');
+			const entete = estMarkdown ? metadonneesDuFrontmatter(markdown) : { titre: null, auteur: null, date: null };
 			return {
-				format: EXTENSIONS_MARKDOWN.includes(extensionDe(chemin) ?? '') ? 'markdown' : 'texte',
-				titre: metadonnee(titre) ?? metadonnee(nomDuFichier(chemin)),
+				format: estMarkdown ? 'markdown' : 'texte',
+				titre: entete.titre ?? metadonnee(premierTitre(markdown)) ?? metadonnee(nomDuFichier(chemin)),
 				markdown,
 				pages: null,
-				date: null,
-				auteur: null,
+				date: entete.date,
+				auteur: entete.auteur,
 				pieces: [],
 				...(tous.length > 0 ? { avertissements: tous } : {}),
 			};

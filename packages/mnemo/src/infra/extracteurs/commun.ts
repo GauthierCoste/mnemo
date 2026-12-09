@@ -12,12 +12,23 @@ export function metadonnee(valeur: unknown): string | null {
 
 export { nomDuFichier } from '../../domaine/chemin.ts';
 
-/** HTML → Markdown (titres atx, listes `-`, blocs de code clôturés, images ignorées, tableaux en Markdown). */
+/**
+ * HTML → Markdown (titres atx, listes `-`, blocs de code clôturés, images ignorées, tableaux en Markdown). L'en-tête
+ * (titre, styles d'un courriel), les scripts et ce qui n'est pas affiché ne passent pas dans le texte.
+ */
 export function htmlVersMarkdown(html: string): string {
 	const turndown = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
-	turndown.remove('img');
+	// turndown lit le HTML comme un fragment : la balise `<head>` disparaît mais son contenu reste, d'où `title` et `style`.
+	turndown.remove(['img', 'title', 'script', 'style', 'noscript', 'template']);
 	turndown.addRule('tableau', { filter: 'table', replacement: (_c, noeud) => tableau(noeud as HTMLElement) });
 	return turndown.turndown(html).trim();
+}
+
+/** Texte d'un fragment HTML sans balise (le contenu d'un `<title>`) : entités décodées, rien d'échappé ; null si vide. */
+export function texteDuHtml(fragment: string): string | null {
+	const turndown = new TurndownService();
+	turndown.escape = (texte) => texte;
+	return metadonnee(turndown.turndown(`<p>${fragment}</p>`));
 }
 
 // Tableau HTML → tableau Markdown ; première ligne = en-tête.

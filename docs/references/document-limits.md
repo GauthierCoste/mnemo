@@ -22,6 +22,7 @@ Each format has its own limit:
 | Format | Limit | Why |
 |---|---|---|
 | Markdown, plain text (`.md`, `.markdown`, `.txt`) | 10 GiB | Decoded as a stream; reading stops once the text limit below is reached. |
+| HTML (`.html`, `.htm`) | 10 GiB | Decoded as a stream like text, up to the text limit below, then converted to Markdown. |
 | PDF (`.pdf`) | 256 MiB | pdf.js loads the whole file in memory. |
 | Word (`.docx`) | 100 MiB (200 MiB once decompressed) | mammoth loads and decompresses the whole archive. |
 | Email (`.eml`) | 256 MiB | The message is parsed in memory. |

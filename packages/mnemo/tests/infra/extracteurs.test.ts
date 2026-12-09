@@ -183,6 +183,33 @@ describe('extracteurs', () => {
 		await expect(extracteurWord().extraire('b.docx', contenuEnMemoire(bombe))).resolves.toMatchObject({ format: 'docx' });
 	});
 
+	it('Markdown à frontmatter (page web enregistrée) : titre, auteur et date de publication lus ; le texte reste entier', async () => {
+		const page = '---\ntitle: "Le titre & la page"\nauthor: "Camille Martin"\nsite: "Exemple"\npublished: 2026-03-14T09:30:00+01:00\nsource: "https://exemple.org/article"\n---\n\n## Une section\n\nTexte.';
+		const r = await extracteurs.pour('web/article.md').extraire('web/article.md', contenuEnMemoire(octets(page)));
+		expect(r).toMatchObject({ format: 'markdown', titre: 'Le titre & la page', auteur: 'Camille Martin', date: '2026-03-14' });
+		expect(r.markdown).toContain('source: "https://exemple.org/article"');
+		const t = async (m: string) => extracteurs.pour('n.md').extraire('n.md', contenuEnMemoire(octets(m)));
+		expect(await t('---\ndate: 2025-12-01\nauthor: [Alice, Bob]\n---\n# Titre du corps')).toMatchObject({ titre: 'Titre du corps', date: '2025-12-01', auteur: 'Alice, Bob' });
+		expect(await t('---\npublished: March 3, 2024\n---\ntexte')).toMatchObject({ date: '2024-03-03', titre: 'n' });
+		expect(await t('---\npublished: bientôt\ntitle: 42\n---\ntexte')).toMatchObject({ date: null, titre: 'n' });
+		const illisible = await t('---\ntitle: [non fermé\n---\n# Corps');
+		expect(illisible).toMatchObject({ titre: 'Corps', date: null, auteur: null });
+		expect((await t('---\ntitle: Note\n---\n')).titre).toBe('Note');
+		const texte = await extracteurs.pour('n.txt').extraire('n.txt', contenuEnMemoire(octets('---\ntitle: Pas lu\n---\n')));
+		expect(texte.titre).toBe('n');
+	});
+
+	it('HTML : page convertie en Markdown sans en-tête, scripts ni styles ; titre de <title>', async () => {
+		const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Prix &amp; d&eacute;lais &#8211; Exemple</title><style>body{color:red}</style><script>var x=1;</script></head><body><h1>Bonjour</h1><p>Texte <b>gras</b>.</p><script>alert(2)</script><noscript>Activez JS</noscript></body></html>';
+		for (const nom of ['page.html', 'PAGE.HTM']) {
+			const r = await extracteurs.pour(nom).extraire(nom, contenuEnMemoire(octets(html)));
+			expect(r).toMatchObject({ format: 'html', titre: 'Prix & délais – Exemple', pages: null, pieces: [], date: null, auteur: null });
+			expect(r.markdown).toBe('# Bonjour\n\nTexte **gras**.');
+		}
+		const sansTitre = await extracteurs.pour('dossier/export.html').extraire('dossier/export.html', contenuEnMemoire(octets('<p>Rien</p>')));
+		expect(sansTitre).toMatchObject({ titre: 'export', markdown: 'Rien' });
+	});
+
 	it('Markdown : « # » final retiré seulement après une espace, titres de blocs de code ignorés', async () => {
 		const t = async (m: string) => (await extracteurs.pour('n.md')!.extraire('n.md', contenuEnMemoire(octets(m)))).titre;
 		expect(await t('# C# et F#')).toBe('C# et F#');
