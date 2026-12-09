@@ -4,6 +4,7 @@ import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { initialiser } from '../../src/application/initialiser.ts';
 import { creerPilote } from '../../src/application/pilote.ts';
 import type { Pilote } from '../../src/application/pilote.ts';
 import type { EtatSessions, Pilotage, Terminal } from '../../src/application/ports.ts';
@@ -371,7 +372,10 @@ describe.skipIf(sauter)('Pilote sous de vrais pseudo-terminaux : aucun orphelin'
 	it.skipIf(!POSIX)('plantage du service : les restes du groupe de l’ancienne session sont tués avant sa relance', async () => {
 		const racine = await dossierTemporaire();
 		await mkdir(join(racine, 'alpha'));
-		await mkdir(join(racine, '_mnemo'));
+		// vraie mémoire (git) : le lancement d'une session `travail` y dépose ses skills par défaut, un commit
+		const memoire = dependancesReelles(racine);
+		await initialiser(memoire, await readFile(join(import.meta.dirname, '../../modeles/SCHEMA.md'), 'utf8'));
+		memoire.index.fermer();
 		await pluginDeTest(racine);
 		const hook = join(racine, 'journal.mjs');
 		const service = spawn(process.execPath, [SERVICE, racine, FAUX_CLAUDE, hook], { stdio: ['ignore', 'pipe', 'inherit'] });

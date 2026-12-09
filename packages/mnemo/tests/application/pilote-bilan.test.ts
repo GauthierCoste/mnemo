@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ecrireEpisodeMinimal, trouverEpisode } from '../../src/application/episode.ts';
 import { initialiser } from '../../src/application/initialiser.ts';
+import { deposerSkillsParDefaut } from '../../src/application/profil.ts';
 import { creerPilote } from '../../src/application/pilote.ts';
 import type { Pilote } from '../../src/application/pilote.ts';
 import { traiterEvenement } from '../../src/application/evenements.ts';
@@ -478,6 +479,7 @@ describe('Pilote.terminer (terminaux simulés)', () => {
 	it('reprendreAuDemarrage : épisode minimal des sessions a_relire qui n’en ont pas (pas des autres), puis relance', async () => {
 		const c = await contexte([session(ID, { etat: 'a_relire' }), session(ID_B, { etat: 'a_relire', objectif: 'Déjà écrit' }), session(ID_C, { etat: 'attend', objectif: 'Active' })]);
 		await ecrireEpisodeMinimal(c.dep, c.pil, (await c.etat.lire(ID_B))!, Date.now());
+		await deposerSkillsParDefaut(c.dep, 'travail'); // le commit des skills par défaut n'est pas celui que l'on compte
 		const commits = c.dep.commits.length;
 		expect((await c.pilote.reprendreAuDemarrage()).sort()).toEqual([ID, ID_B, ID_C].sort());
 		expect(await trouverEpisode(c.dep, ID, 'alpha')).not.toBeNull();

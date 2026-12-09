@@ -210,6 +210,10 @@ note marked "à traiter" (to process) for the archivist, whatever its format. A 
 image, a spreadsheet or any other binary file without an extractor is kept, but it is not searchable: Mnemo does no
 text recognition and has no spreadsheet extractor, and says so when the file is dropped or referenced.
 
+An HTML page (`.html`, `.htm`) is converted to Markdown: its title comes from `<title>`; the head, scripts and styles
+are left out, but the page's own menus and footer stay. A Markdown document takes its title, author and date from its
+frontmatter when it has one (`title`, `author`, `published` or `date`), otherwise its title from its first `#` heading.
+
 A document can weigh up to 10 GB: it is dropped, hashed and read as a stream, never loaded in one block. Each format
 then has its extraction limit (PDF 256 MB, Word 100 MB, email 256 MB per message, indexed text 32 Mi characters per
 document): see [references/document-limits.md](references/document-limits.md).
@@ -220,6 +224,16 @@ hooks. An `.mbox` gives one note per thread, identified by a stable key (the Mes
 mailbox grows, its known threads keep their passages, and `mnemo index` lists "Documents à compléter" (documents to
 complete). Running `mnemo source` (or `extraire_source`) again on the same path references the new threads, without
 touching anything else.
+
+### Web pages
+
+A web page read during a session is not a source by itself: what the agent's web tool returns is often a summary. The
+`web` skill of the `travail` profile saves the whole page, as Markdown, in the project folder under `sources/web/`, with
+[Defuddle](https://github.com/kepano/defuddle) (`npx defuddle parse <url> --md --frontmatter`): main content only, no
+menus or ads, and a frontmatter with the title, author, publication date and address of the page. The session then
+references the file with `extraire_source` (type `note`) and proposes what it keeps, quoted. The page is fetched by the
+session, like any web access of its engine; Mnemo itself downloads nothing. The first time, `npx` downloads Defuddle from
+npm. A page built by JavaScript can come out empty: the skill says so instead of keeping it.
 
 ## Temporary notes
 
@@ -922,14 +936,15 @@ Train (not when the models are off).
 A profile decides what a session receives. Two are shipped:
 
 - `travail` (work, default): started in the project folder; all hooks; the skills of `_mnemo/skills/` active for the
-  project;
+  project, and its own `web` skill, placed at first launch in `_mnemo/profils/travail/skills/` (see
+  [Web pages](#web-pages));
 - `archiviste` (archivist, always on Claude Code): started in `_mnemo/`, with the root of the folder added by `--add-dir`; it files what you
   give it (documents, emails, imported memory) through the Mnemo MCP tools; no context injected by the hooks (it reads the
   memory with the tools), no action check; its own skills, placed at first launch in
   `_mnemo/profils/archiviste/skills/`. Its instruction lets it organise the folder tree freely, reuse or create note
   types, declare the scope of a place (`portee`) and move a note or a whole folder with `deplacer`.
 
-A default skill (the archivist's, placed in `_mnemo/profils/archiviste/skills/`) is placed at the profile's first launch
+A default skill (the archivist's, placed in `_mnemo/profils/archiviste/skills/`, and `web` for `travail`) is placed at the profile's first launch
 if missing, and rewritten at a later launch only while it is still a past default version: once you or an agent changed
 it, it is never touched again. The default instruction of a profile, unless you replaced it, follows Mnemo updates.
 

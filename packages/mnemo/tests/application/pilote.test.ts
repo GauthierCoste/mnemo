@@ -202,7 +202,7 @@ describe('Pilote.lancer', () => {
 		const s = await lancee(c, { profil: 'travail', dossier: 'Projets/Lumen' });
 		expect(s).toMatchObject({ position: 'projets/Lumen', projet: 'Lumen' });
 		const skills = (c.plugins.get(s.id) ?? []).map((f) => f.chemin).filter((ch) => ch.startsWith('skills/'));
-		expect(skills).toEqual(['skills/lumen-tests/SKILL.md']);
+		expect(skills).toEqual(['skills/web/SKILL.md', 'skills/lumen-tests/SKILL.md']);
 	});
 
 	it('reecrirePlugin : une session lancée sans lien, rattachée ensuite, reçoit les skills de son projet', async () => {
@@ -210,10 +210,10 @@ describe('Pilote.lancer', () => {
 		await c.dep.coffre.ecrire('skills/lumen-tests/SKILL.md', '---\ndescription: Tests de Lumen\nprojets: [Lumen]\n---\nLance les tests.\n');
 		const s = await lancee(c, { profil: 'travail', dossier: 'Projets/Lumen' });
 		const skills = () => (c.plugins.get(s.id) ?? []).map((f) => f.chemin).filter((ch) => ch.startsWith('skills/'));
-		expect(skills()).toEqual([]);
+		expect(skills()).toEqual(['skills/web/SKILL.md']);
 		await c.etat.modifier(s.id, { position: 'projets/Lumen', projet: 'Lumen', dossierNonRattache: false });
 		await c.pilote.reecrirePlugin(s.id);
-		expect(skills()).toEqual(['skills/lumen-tests/SKILL.md']);
+		expect(skills()).toEqual(['skills/web/SKILL.md', 'skills/lumen-tests/SKILL.md']);
 	});
 
 	it('projet : portée déclarée par la fiche du dossier, hors des dossiers projets/ et clients/', async () => {

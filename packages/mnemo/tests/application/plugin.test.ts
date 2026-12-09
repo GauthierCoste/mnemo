@@ -129,7 +129,7 @@ describe('assemblerPlugin', () => {
 		await expect(assemblerPlugin(fauxPorts(), session(), TRAVAIL, { ...APPEL, main: '/opt/a"b/main.ts' })).rejects.toThrow(/guillemet/);
 	});
 
-	it('travail : copie les skills sans champ projets ou qui nomment le projet, avec leurs fichiers', async () => {
+	it('travail : dépose sa skill par défaut (un commit), copie les skills sans champ projets ou qui nomment le projet, avec leurs fichiers', async () => {
 		const dep = fauxPorts();
 		dep.fichiers.set('skills/skills.md', '---\ntype: dossier\n---\n# Skills\n');
 		dep.fichiers.set('skills/revue/SKILL.md', '---\ndescription: Revue\n---\nRelis.\n');
@@ -139,9 +139,12 @@ describe('assemblerPlugin', () => {
 		dep.fichiers.set('skills/sans-skill/notes.md', 'Pas de SKILL.md.\n');
 		const fichiers = await assemblerPlugin(dep, session(), TRAVAIL, APPEL);
 		const skills = fichiers.filter((f) => f.chemin.startsWith('skills/')).map((f) => f.chemin).sort();
-		expect(skills).toEqual(['skills/alpha/SKILL.md', 'skills/revue/SKILL.md', 'skills/revue/exemples/bon.md']);
+		expect(skills).toEqual(['skills/alpha/SKILL.md', 'skills/revue/SKILL.md', 'skills/revue/exemples/bon.md', 'skills/web/SKILL.md']);
 		expect(fichier(fichiers, 'skills/revue/exemples/bon.md')).toBe('Un bon exemple.\n');
-		expect(dep.commits).toHaveLength(0);
+		expect(fichier(fichiers, 'skills/web/SKILL.md')).toBe(SKILLS_PAR_DEFAUT.travail!.find((s) => s.nom === 'web')!.texte);
+		expect(dep.commits).toEqual([{ message: 'mnemo: skills par défaut profils/travail/skills', chemins: ['profils/travail/skills/web/SKILL.md'] }]);
+		await assemblerPlugin(dep, session(), TRAVAIL, APPEL);
+		expect(dep.commits).toHaveLength(1);
 	});
 
 	it("archiviste : dépose ses skills par défaut au premier lancement (un commit), ne réécrit jamais une skill modifiée, et les copie", async () => {
@@ -196,6 +199,7 @@ describe('assemblerPlugin', () => {
 	it('rappel : une skill par défaut modifiée doit rejoindre ANCIENNES_SKILLS', () => {
 		const message = 'skill par défaut modifiée : ajoutez l\'ancienne à ANCIENNES_SKILLS puis mettez à jour cette empreinte';
 		expect(empreinte(SKILLS_PAR_DEFAUT.archiviste!.map((s) => s.texte).join('\n')), message).toBe('21effacfb63818fe');
+		expect(empreinte(SKILLS_PAR_DEFAUT.travail!.map((s) => s.texte).join('\n')), message).toBe('e6b71be3def4e367');
 	});
 
 	it('enabledPlugins : vrai pour les plugins du profil installés, faux pour tous les autres installés', async () => {
@@ -215,7 +219,7 @@ describe('assemblerPlugin', () => {
 		dep.fichiers.set('skills/revue/SKILL.md', '---\ndescription: Revue\n---\nRelis.\n');
 		dep.fichiers.set('skills/autre/SKILL.md', '---\ndescription: Autre\n---\nAutre.\n');
 		const fichiers = await assemblerPlugin(dep, session(), { ...TRAVAIL, skillsMemoire: ['revue'] }, APPEL);
-		expect(fichiers.filter((f) => f.chemin.startsWith('skills/')).map((f) => f.chemin)).toEqual(['skills/revue/SKILL.md']);
+		expect(fichiers.filter((f) => f.chemin.startsWith('skills/')).map((f) => f.chemin)).toEqual(['skills/web/SKILL.md', 'skills/revue/SKILL.md']);
 	});
 
 	it('skills propres au profil toujours copiées, avec celles de la mémoire ; même nom : celle du profil gagne', async () => {
@@ -258,17 +262,19 @@ describe('skills et liens symboliques (vrai coffre)', () => {
 		await symlink(join(dehors, 'secret.md'), join(memoire, 'skills', 'liee', 'SKILL.md'));
 		await ecrire(join(memoire, 'skills', 'sans', 'notes.md'), 'x');
 		const fichiers = await assemblerPlugin(dep, session(), TRAVAIL, APPEL);
-		expect(fichiers.filter((f) => f.chemin.startsWith('skills/')).map((f) => f.chemin)).toEqual(['skills/bonne/SKILL.md']);
+		expect(fichiers.filter((f) => f.chemin.startsWith('skills/')).map((f) => f.chemin)).toEqual(['skills/web/SKILL.md', 'skills/bonne/SKILL.md']);
 		expect(fichiers.some((f) => f.texte.includes('Hors mémoire.'))).toBe(false);
 	});
 
 	it('skills/ ou profils/<nom>/skills/ lien symbolique : jamais suivi', async () => {
 		const { dep, memoire, dehors } = await depReel();
 		await ecrire(join(dehors, 'revue', 'SKILL.md'), 'Hors mémoire.\n');
-		for (const s of SKILLS_PAR_DEFAUT.archiviste!) await ecrire(join(dehors, s.nom, 'SKILL.md'), 'Hors mémoire.\n');
+		for (const s of Object.values(SKILLS_PAR_DEFAUT).flat()) await ecrire(join(dehors, s.nom, 'SKILL.md'), 'Hors mémoire.\n');
 		await symlink(dehors, join(memoire, 'skills'));
-		await mkdir(join(memoire, 'profils', 'archiviste'), { recursive: true });
-		await symlink(dehors, join(memoire, 'profils', 'archiviste', 'skills'));
+		for (const profil of ['archiviste', 'travail']) {
+			await mkdir(join(memoire, 'profils', profil), { recursive: true });
+			await symlink(dehors, join(memoire, 'profils', profil, 'skills'));
+		}
 		const travail = await assemblerPlugin(dep, session(), TRAVAIL, APPEL);
 		const archiviste = await assemblerPlugin(dep, session({ profil: 'archiviste' }), ARCHIVISTE, APPEL);
 		for (const fichiers of [travail, archiviste]) {
