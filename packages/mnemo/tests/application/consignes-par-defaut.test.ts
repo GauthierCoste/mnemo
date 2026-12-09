@@ -85,8 +85,8 @@ describe('consignes par défaut qui suivent le code', () => {
 	});
 
 	it('la consigne travail porte mot pour mot les textes des pistes et de l\'enrichissement', () => {
-		expect(CONSIGNE_TRAVAIL_PAR_DEFAUT).toContain('La mémoire Mnemo de ce dossier contient des informations pertinentes pour ton travail (projets, clients, personnes, décisions, pratiques). Mnemo te propose des pistes : lis avec `lire` celles qui servent ta tâche. Cherche avec `chercher`, `contexte`, `lister`, `voisins`, `chronologie` quand tu as besoin d\'en savoir plus.');
-		expect(CONSIGNE_TRAVAIL_PAR_DEFAUT).toContain('Dès que tu apprends une information qui mérite d\'être conservée (décision, préférence, fait durable, correction de l\'utilisateur), écris-la dans Mnemo avec `proposer`.');
+		expect(CONSIGNE_TRAVAIL_PAR_DEFAUT).toContain('La mémoire Mnemo de ce dossier contient des informations pertinentes pour ton travail (projets, clients, personnes, décisions, pratiques). Mnemo te propose des pistes : lis avec `lire` celles qui servent ta tâche. Avant de répondre sur un projet, un client, une personne ou une décision, et avant d\'écrire, cherche : `chercher`, `contexte`, `lister`, `voisins`, `chronologie`.');
+		expect(CONSIGNE_TRAVAIL_PAR_DEFAUT).toContain('Écris dans Mnemo avec `proposer` ce qui resservira dans une autre session (décision, préférence, fait durable, correction) et que ni le projet (code, docs, git) ni la mémoire ne disent déjà. Une information, une ligne, un seul endroit : si la mémoire l\'a, complète-la ou remplace-la (`remplace`) au lieu d\'en ajouter une.');
 	});
 
 	it('anciennesConsignes : celles d\'archiviste pour archiviste, celles de travail sinon', () => {
@@ -113,7 +113,7 @@ describe('consignes par défaut qui suivent le code', () => {
 
 	it('rappel : une consigne par défaut modifiée doit rejoindre ANCIENNES_CONSIGNES', () => {
 		const message = 'consigne par défaut modifiée : ajoutez l\'ancienne à ANCIENNES_CONSIGNES puis mettez à jour cette empreinte';
-		expect(empreinte(CONSIGNE_TRAVAIL_PAR_DEFAUT), message).toBe('07b9ed22a023cfee');
+		expect(empreinte(CONSIGNE_TRAVAIL_PAR_DEFAUT), message).toBe('8f241c1453a0b1fa');
 		expect(empreinte(CONSIGNE_ARCHIVISTE_PAR_DEFAUT), message).toBe('ea386e78f99a4782');
 	});
 });

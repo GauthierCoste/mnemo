@@ -272,6 +272,18 @@ describe('proposer un fait', () => {
 		expect(r.statut).toBe('ecrit');
 	});
 
+	it('une page web citée par son adresse (skill web) : fiche source légère, sans la page', async () => {
+		const dep = fauxPorts();
+		const source = { ref: '[[sources/web/exemple-guide]] https://exemple.org/guide', type: 'note' as const };
+		const r = await proposer(dep, demande({ texte: 'Le guide limite un lot à 500 lignes', nature: 'observe', citation: 'A batch holds at most 500 rows.', source }));
+		expect(r.statut).toBe('ecrit');
+		expect(dep.fichiers.get(P)).toContain('src: [[sources/web/exemple-guide]] https://exemple.org/guide');
+		const fiche = dep.fichiers.get('sources/web/exemple-guide.md')!;
+		expect(fiche).toContain('type: source');
+		expect(fiche).toContain('type_source: note');
+		expect(fiche).not.toContain('500');
+	});
+
 	it('ignore un lien de source malformé dans un fait existant', async () => {
 		const dep = fauxPorts();
 		dep.fichiers.set(P, '---\nid: X\ntype: sujet\nupdated: 2026-01-01\n---\n# p\n\n## Faits\n- ancien | src: [[sources/../../x]] | appris 2026-01-01 ^f-0001\n');

@@ -227,13 +227,20 @@ touching anything else.
 
 ### Web pages
 
-A web page read during a session is not a source by itself: what the agent's web tool returns is often a summary. The
-`web` skill of the `travail` profile saves the whole page, as Markdown, in the project folder under `sources/web/`, with
-[Defuddle](https://github.com/kepano/defuddle) (`npx defuddle parse <url> --md --frontmatter`): main content only, no
-menus or ads, and a frontmatter with the title, author, publication date and address of the page. The session then
-references the file with `extraire_source` (type `note`) and proposes what it keeps, quoted. The page is fetched by the
-session, like any web access of its engine; Mnemo itself downloads nothing. The first time, `npx` downloads Defuddle from
-npm. A page built by JavaScript can come out empty: the skill says so instead of keeping it.
+What a session learns on the web is kept as information, not as pages. The `web` skill of the `travail` profile asks the
+agent to keep only what will serve again and is not in memory yet, to search first, and to write each piece as one short
+line in the note of its subject, with the exact sentence of the page as citation and a light source:
+`{ ref: "[[sources/web/<site>-<subject>]] <address>", type: note }` creates a small source note, without copying the
+page.
+
+The whole page is kept only when the user asks or when it is a reference that will be read again (the documentation of
+a tool of the project, a standard, a regulation), since a referenced page enters every search. The skill then saves it
+as Markdown in the project folder under `sources/web/`, with [Defuddle](https://github.com/kepano/defuddle)
+(`npx defuddle parse <url> --md --frontmatter`): main content only, no menus or ads, and a frontmatter with the title,
+author, publication date and address of the page. The session references the file with `extraire_source` (type `note`)
+and marks it processed. The page is fetched by the session, like any web access of its engine; Mnemo itself downloads
+nothing. The first time, `npx` downloads Defuddle from npm. A page built by JavaScript can come out empty: the skill says
+so instead of keeping it.
 
 ## Temporary notes
 
@@ -356,6 +363,15 @@ or alias), otherwise the most recent one; the others are listed after it: `(+ 2 
 its place from the score of its group (its best-ranked member), but shows the base and reasons of the copy shown. A
 source note cited by a fact comes after that fact. `chronologie` keeps one entry per document but groups an identical
 text only at the same date: two dates are two moments. `proposer` checks near duplicates against every copy.
+
+Before writing a fact or an instruction, `proposer` looks for one that already says the same thing, in the folder of the
+target note then everywhere, by words and, when the sense model is running, by meaning. A candidate is a near duplicate
+when it shares most of its words, or when the sense model finds the two texts nearly the same once rephrased (cosine 0.85
+or more between the proposed text and the existing one). Measured on a real memory: facts written twice in other words
+scored 0.88 and 0.92, distinct facts of the same dense note 0.81 at most. Then nothing is written and the answer lists
+them: the agent writes nothing if one already says it, replaces it (`remplace`) if it needs correcting, and adds its own
+(`apresProches`) only if it says something else. The check takes the time budget of a tool call, never starts a model,
+and without a model it goes by words alone.
 
 Struck-out facts are not injected into a session (position note, note injected by hand); they stay in their note, and
 `lire` still shows the whole note.

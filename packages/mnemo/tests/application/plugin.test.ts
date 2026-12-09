@@ -199,7 +199,7 @@ describe('assemblerPlugin', () => {
 	it('rappel : une skill par défaut modifiée doit rejoindre ANCIENNES_SKILLS', () => {
 		const message = 'skill par défaut modifiée : ajoutez l\'ancienne à ANCIENNES_SKILLS puis mettez à jour cette empreinte';
 		expect(empreinte(SKILLS_PAR_DEFAUT.archiviste!.map((s) => s.texte).join('\n')), message).toBe('21effacfb63818fe');
-		expect(empreinte(SKILLS_PAR_DEFAUT.travail!.map((s) => s.texte).join('\n')), message).toBe('e6b71be3def4e367');
+		expect(empreinte(SKILLS_PAR_DEFAUT.travail!.map((s) => s.texte).join('\n')), message).toBe('31f2fa0c00f96684');
 	});
 
 	it('enabledPlugins : vrai pour les plugins du profil installés, faux pour tous les autres installés', async () => {
