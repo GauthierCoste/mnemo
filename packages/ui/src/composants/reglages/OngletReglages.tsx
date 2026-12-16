@@ -10,7 +10,7 @@
  * « Enregistrer les réglages » laisse le serveur à enregistrer (la sortie reste retenue), « Tout abandonner » perd les deux.
  * Libellés, explications et choix des réglages du service : dans la langue de l'interface (`reglages/libelles.ts`). La langue
  * enregistrée (`interface.langue`) s'applique tout de suite : la vue rendue par le service remplace celle du cache, que
- * `LangueFournie` lit.
+ * `LangueFournie` lit. Sous la liste des sections, le lien « Donner un avis » (`LienAvis`).
  */
 import type { ReglagesVue } from '@mnemo/contrat';
 import { ROUTES } from '@mnemo/contrat';
@@ -32,6 +32,7 @@ import { raccourciAlt } from '../../raccourcis.ts';
 import { CarteReglages, type Saisies } from './CarteReglages.tsx';
 import { AppClaude } from './claude-desktop/AppClaude.tsx';
 import { EtatService } from './EtatService.tsx';
+import { LienAvis } from './LienAvis.tsx';
 import { Moteurs } from './moteurs/Moteurs.tsx';
 import c from './Cartes.module.css';
 import d from './Panneau.module.css';
@@ -163,6 +164,7 @@ export function OngletReglages(p: { surModifie(modifie: boolean): void }): React
 						</li>
 					))}
 				</ul>
+				<LienAvis />
 				<p className={d.discret}>
 					{o.fichiers(<code>.mnemo/reglages.json</code>, <code>SCHEMA.md</code>, <kbd>{raccourciAlt(',')}</kbd>)}
 				</p>

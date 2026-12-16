@@ -21,6 +21,7 @@ export const reglages = {
 			memoire: { titre: 'Mémoire', sous: 'rappel, recherche, confiance' },
 			systeme: { titre: 'Système', sous: 'service, modèles, interface' },
 		},
+		avis: { titre: 'Donner un avis', sous: 'ouvre le site dans le navigateur' },
 		geste: 'Un moteur attend un geste',
 		gesteHorsEcran: '(un moteur attend un geste)',
 		modifie: 'modifié',

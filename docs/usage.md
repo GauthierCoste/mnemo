@@ -133,6 +133,9 @@ opened is remembered in this browser:
   reliability), checked against the code. The panel is a table of contents: a link scrolls to its section and the
   section in view is marked.
 
+Under the sections of the Settings tab, « Give feedback » opens the feedback page of the website in the browser, with the version and the
+system (macOS, Windows or other) in the address; nothing else is sent, and the app sends nothing itself.
+
 The settings of a folder are in `.mnemo/reglages.json` (local state, never versioned); the rules of the memory
 (reliabilities, fact weights, recall threshold, repetitions) are in `SCHEMA.md`, versioned (one commit per save). They
 cover project markers (◆ in the folder tree), the injected context (thresholds of automatic injection and of leads,

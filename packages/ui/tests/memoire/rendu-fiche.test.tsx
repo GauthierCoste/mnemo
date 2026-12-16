@@ -218,21 +218,26 @@ Voir [x](javascript:alert(1)) et [y](data:text/html,<script>alert(2)</script>) e
 
 	it('aucun puits à HTML ni à adresse dans le code de l’interface (innerHTML, href, src, eval, javascript:…)', () => {
 		const SRC = join(import.meta.dirname, '..', '..', 'src');
+		const INTERDITS_SAUF_HREF = /dangerouslySetInnerHTML|\.innerHTML|\.outerHTML|insertAdjacentHTML|createContextualFragment|DOMParser|document\.write|srcdoc|\.src\s*=|\beval\(|new Function|javascript:/;
+		const INTERDITS = new RegExp(`${INTERDITS_SAUF_HREF.source}|\\bhref\\s*[=:]`);
 		const fichiers = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? fichiers(join(d, n)) : [join(d, n)]));
 		const fautes = fichiers(SRC)
 			.filter((f) => /\.(ts|tsx)$/.test(f))
 			// HTML interprété, adresses posées à la main, code évalué, contenu de cadre : aucun, nulle part
-			.filter((f) =>
-				/dangerouslySetInnerHTML|\.innerHTML|\.outerHTML|insertAdjacentHTML|createContextualFragment|DOMParser|document\.write|srcdoc|\bhref\s*[=:]|\.src\s*=|\beval\(|new Function|javascript:/.test(
-					readFileSync(f, 'utf8'),
-				),
-			)
+			.filter((f) => INTERDITS.test(readFileSync(f, 'utf8')))
 			.map((f) => relative(SRC, f));
-		// une seule exception : l'icône de la page, un PNG `data:` dessiné par notre canevas (vérifié avant d'être posé)
+		// deux exceptions, nommées : l'icône de la page, un PNG `data:` dessiné par notre canevas (vérifié avant d'être posé), et
+		// le lien « Donner un avis », dont l'adresse vient de `adresseAvis` (version et système, sur le site de Mnemo). Seul `href`
+		// y est admis : les autres motifs interdits le restent dans ces fichiers (vérifié ci-dessous).
 		const icone = join('reglages', 'icone-page.ts');
+		const avis = join('composants', 'reglages', 'LienAvis.tsx');
 		expect(readFileSync(join(SRC, icone), 'utf8').match(/\bhref\s*=/g)).toHaveLength(1);
 		expect(readFileSync(join(SRC, icone), 'utf8')).toContain("url.startsWith('data:image/png;base64,')");
-		expect(fautes.filter((f) => f !== icone)).toEqual([]);
+		const lien = readFileSync(join(SRC, avis), 'utf8');
+		expect(lien.match(/\bhref\s*[=:]/g)).toHaveLength(1);
+		expect(lien).toContain('href={adresseAvis(version, systemeAvis())}');
+		expect(lien.replace('href={adresseAvis(version, systemeAvis())}', '')).not.toMatch(INTERDITS_SAUF_HREF);
+		expect(fautes.filter((f) => f !== icone && f !== avis)).toEqual([]);
 	});
 });
 

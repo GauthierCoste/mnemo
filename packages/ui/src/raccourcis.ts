@@ -8,7 +8,7 @@
 
 import { TEXTES, type Textes } from './langue/textes.ts';
 
-type Plateforme = { platform?: string; userAgentData?: { platform?: string } };
+export type Plateforme = { platform?: string; userAgentData?: { platform?: string } };
 
 /** Vrai sous macOS (ou iPadOS) : `userAgentData.platform` quand le navigateur le donne, sinon `navigator.platform`. */
 export function plateformeMac(n: Plateforme | undefined = globalThis.navigator as Plateforme | undefined): boolean {

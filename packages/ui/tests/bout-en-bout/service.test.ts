@@ -155,8 +155,11 @@ describe('interface de bout en bout, contre le vrai service', () => {
 
 	it('dist/ ne charge rien d’ailleurs : aucune URL http(s) hors licences, espaces de noms XML et lien d’erreur de React', () => {
 		// Permis : des identifiants, jamais chargés (la CSP l'interdirait de toute façon) — espaces de noms SVG/MathML/XHTML,
-		// et le lien de documentation que React met dans ses messages d'erreur.
+		// et le lien de documentation que React met dans ses messages d'erreur. Aussi la page d'avis du site de Mnemo, dans les
+		// seuls fichiers .js : un lien que l'utilisateur ouvre, jamais chargé par la page ; adresse ancrée, sous les seules formes
+		// que le code construit (pas mnemo.digilekker.com.evil.example).
 		const permis = [/^http:\/\/www\.w3\.org\//u, /^https:\/\/react\.dev\/errors\//u];
+		const permisJs = [/^https:\/\/mnemo\.digilekker\.com\/feedback(?:\?code=(?:\$\{[^}]*\}?)?)?$/u];
 		const trouvees: string[] = [];
 		for (const f of fichiers(dist)) {
 			if (!/\.(?:html|js|css|json|webmanifest|svg)$/u.test(f)) continue;
@@ -164,7 +167,7 @@ describe('interface de bout en bout, contre le vrai service', () => {
 			const texte = readFileSync(f, 'utf8')
 				.replace(/\/\*[!*][\s\S]*?\*\//gu, '')
 				.replace(/\/\/![^\n]*/gu, '');
-			for (const m of texte.matchAll(/https?:\/\/[^\s"'`)<>\\]+/gu)) if (!permis.some((p) => p.test(m[0]))) trouvees.push(`${relative(dist, f)} : ${m[0]}`);
+			for (const m of texte.matchAll(/https?:\/\/[^\s"'`)<>\\]+/gu)) if (!permis.some((p) => p.test(m[0])) && !(f.endsWith('.js') && permisJs.some((p) => p.test(m[0])))) trouvees.push(`${relative(dist, f)} : ${m[0]}`);
 		}
 		expect(trouvees).toEqual([]);
 	});

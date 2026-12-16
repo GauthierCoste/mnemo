@@ -18,6 +18,7 @@ export const reglages: Forme<typeof fr> = {
 			memoire: { titre: 'Memory', sous: 'recall, search, confidence' },
 			systeme: { titre: 'System', sous: 'service, models, interface' },
 		},
+		avis: { titre: 'Give feedback', sous: 'opens the site in the browser' },
 		geste: 'An engine needs your action',
 		gesteHorsEcran: '(an engine needs your action)',
 		modifie: 'changed',
