@@ -9,6 +9,13 @@ LICENSE Gauthier Coste
 README.md github.com/GauthierCoste/mnemo
 docs/installation.md github.com/GauthierCoste/mnemo
 
+# Adresse du site de Mnemo : lien « Donner un avis » des Réglages, ses tests et les notes de la version qui l'ajoute.
+packages/ui/src/reglages/avis.ts mnemo.digilekker.com
+packages/ui/tests/reglages/avis.test.tsx mnemo.digilekker.com
+packages/ui/tests/bout-en-bout/service.test.ts mnemo.digilekker.com
+docs/releases/1.17.0.md mnemo.digilekker.com
+
 # Ce fichier déclare ces textes : il les contient.
 publication/identite-publique.txt Gauthier Coste
 publication/identite-publique.txt GauthierCoste
+publication/identite-publique.txt mnemo.digilekker.com
