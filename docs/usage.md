@@ -148,6 +148,40 @@ typed or pasted colour. It is applied as soon as it is picked, logo included (ti
 desktop app); a warning appears when a colour is hard to read on the dark background (contrast under 3:1). Colours that
 carry a meaning keep their own: session states, success and errors, agent colours.
 
+### Simplified and full versions
+
+The interface exists in two versions. The setting is `interface.version` in `.mnemo/reglages.json`; it applies immediately
+and the switch « Full version » is in Settings (in the full version: **Settings › System › Interface**). The palette (⌘K)
+also has the command « Switch to the simplified version » or « Switch to the full version ».
+
+| | Simplified (`simplifiee`) | Full (`complete`) |
+|---|---|---|
+| Rail | Sessions, Agents, Memory, Settings | Sessions, Memory, Settings (agents are in Settings) |
+| Memory | Notes, 3D graph with the note tree on its left, Learned | Archivist, Files, 3D graph with its filters, Train |
+| Context panel | injected notes and suggestions | percentages, thresholds, state of the models |
+| Settings | colour, language, version, engines; every choice is saved right away | every setting |
+| Writes to memory | without asking (see below) | the setting « Ask before writing » decides |
+
+A memory created by `mnemo init` from 1.18.0 on starts in the simplified version. A memory created before keeps the full
+version (`a_choisir`): a banner offers the simplified one once, and disappears after either choice. Switching deletes
+nothing: the settings, agents, plugins and capabilities that the simplified version does not show are kept.
+
+### Asking before writing
+
+`archiviste.demander` (**Settings › Memory › Confidence**, « Ask before writing ») says what happens to the sensitive
+writes of the agents. It is on for existing memories. Off, or in the simplified version:
+
+- a fact that is inferred, high-stakes or of a type to confirm is written and can be injected; a fact that contradicts
+  another one replaces it; merges, confirmations and deletions of notes proposed by an agent are applied;
+- these still wait for a decision, in « To approve » at the top of **Memory › Learned** (or in **Archivist › To decide**): a
+  fact that contradicts something you said, a deletion that touches something you said, a change to an instruction that
+  you did not ask for, a change to the profile. An agent never deletes an instruction. A fact you typed in a note by hand,
+  with no source, counts as said by you.
+
+**Memory › Learned** shows the text of the facts each write added, changed or deleted. Every write of the day can be undone, then restored, in both versions: « Undo » in **Memory › Learned**, or in the detail of a
+commit in **Archivist › Learned on**. Undoing is a new commit (`mnemo: annule …`); it is refused when the same lines
+have changed since.
+
 ### Language
 
 The interface and the desktop app are available in French and English. The setting is in **Settings › System › Interface**, field « Interface language », with three choices: « System language » (the default: the language of the system, English when it is neither French nor English), « Français » and « English ». The key is `interface.langue` in `.mnemo/reglages.json`, with the values `systeme` (default), `fr` and `en`. The change applies to the whole interface as soon as it is saved (System shares the Save footer of the Memory card), and to the menus, dialogs and notifications of the desktop app.
@@ -455,6 +489,9 @@ bars with the reset time; another click folds them.
 - Mistral Vibe reports no quotas Mnemo can read: the Context panel of its sessions says
   « Quotas: not reported by … » instead.
 
+This section describes the full version; see [Simplified and full versions](#simplified-and-full-versions) for what the
+simplified one shows.
+
 The left rail has two views: **Sessions** (its badge: sessions waiting for your answer) and **Memory** (its badge: items
 to process).
 
@@ -470,7 +507,8 @@ to process).
   level raises and modifications proposed by a session) and to process (imported sources); the archivist terminal in the
   centre; on the right, the drop zone, the recent documents and "Learned on" (learned today: the commits of the
   memory of the day, with a day picker).
-- **Memory › Files**: the tree, the note (reading, Markdown editing), its links and the sessions that used it. The side panels
+- **Memory › Files**: the tree (folders unfold; arrow keys, Enter and filter), the note (reading, Markdown editing), its links and the sessions that used it. « Inject into a
+  session » on the note, or on its card in the graph, adds the whole note to the next message of the chosen session. The side panels
   (tree, links) and the side columns of Archivist are resized like those of Sessions: drag the border (double-click:
   default width).
 - **Memory › 3D graph**: the memory as a graph (`/` search, `L` next label density, Alt+click releases a node).

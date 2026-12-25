@@ -3,13 +3,15 @@
 One memory on your machine, shared by all your coding agents. Claude Code, Codex and Mistral Vibe sessions started
 from Mnemo read and write the same memory: a folder of Markdown notes, versioned with git, next to your projects. At
 each message, Mnemo injects what the session should know from it, and the Context panel shows exactly what was
-injected and why. The agents keep the memory up to date as they work; anything that changes what is trusted waits for
-your OK. Nothing leaves your machine except what each agent already sends to its own provider.
+injected and why. The agents keep the memory up to date as they work: every write can be undone, what you said yourself is
+never replaced without your OK, and a setting makes every sensitive write wait for it. Nothing leaves your machine except what each agent already sends to its own provider.
 
 ![A Claude Code session zoomed in Mnemo. On the right, the Context panel: the notes injected into the session, the injection threshold, the ranked candidate notes with their score and reason, and the preview of one note with « Open note », « Inject » and « Set aside »](docs/images/sessions.png)
 
 ## What it does
 
+- **Two versions of the interface.** A new memory starts with the simplified one: sessions, agents, memory. The full one
+  adds the Archivist, training, quotas and every setting; a switch in Settings goes back and forth.
 - **Sessions side by side.** Each session is a real `claude`, `codex` or `vibe` in a terminal, started in a project
   folder. A grid groups them by project with their state (working, waiting for you, paused, to review); zoom one with
   ⌥1 to ⌥9.
@@ -18,8 +20,8 @@ your OK. Nothing leaves your machine except what each agent already sends to its
   to preview it, inject it by hand or set it aside.
 - **A confidence score trained on you.** A small local model, shipped with starting weights, learns from your
   judgements (Memory › Train, where Claude can pre-judge for you) and from your gestures in the background.
-- **Memory kept by the agent.** Through an MCP server, the agent searches the memory, reads notes and proposes changes;
-  anything that changes what is trusted waits for your OK. Each session ends with a short episode of what was learned.
+- **Memory kept by the agent.** Through an MCP server, the agent searches the memory, reads notes and writes what
+  is worth keeping. Every write can be undone, or made to wait for your OK (« Ask before writing »). Each session ends with a short episode of what was learned.
 
 ![The same memory in a Codex session: the notes injected from the project folder in the Context panel, and Codex proposing a new fact to the memory through the MCP server](docs/images/codex.png)
 

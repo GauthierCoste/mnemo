@@ -297,6 +297,8 @@ falls back to its default with a warning, never a crash.
 | Note types whose proposed information needs confirmation (`archiviste.typesAConfirmer`; in the interface, the types the archivist writes alone are switched on) | none (all switched on) | immediately |
 | Service port (`service.port`) | 4747 | **service restart** |
 | Launcher browser (`service.navigateur`) | automatic (Chrome, then Edge, then the default browser) | next opening |
+| Version of the interface: `a_choisir` (full version, with a banner offering the simplified one), `simplifiee` or `complete` (`interface.version`, see [usage.md](usage.md#simplified-and-full-versions)). `init` writes `simplifiee` for a new memory | `a_choisir` | immediately |
+| Ask before the sensitive writes of the agents (`archiviste.demander`, see [usage.md](usage.md#asking-before-writing)). The simplified version never asks; `init` writes `false` for a new memory | `true` | immediately |
 | Interface language: `systeme` (the language of the system), `fr` or `en` (`interface.langue`, see [usage.md](usage.md#language)) | `systeme` | immediately |
 | Main colour of the interface, `#rrggbb` (`interface.accent`): active items, links, titles, focus and the logo (title bar, browser tab, Dock icon of the desktop app). The text on it turns light on a dark colour | `#7df0c6` (green) | immediately |
 
