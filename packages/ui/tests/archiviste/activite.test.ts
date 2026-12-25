@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACTIVITE_MAX, activiteArchiviste, ActiviteArchiviste, libelleActivite } from '../../src/composants/archiviste/ActiviteArchiviste.tsx';
 
-const commit = (i: number) => ({ hash: `h${i}`, dateMs: i, message: `mnemo: fait x${i}.md`, fiches: [`x${i}.md`], session: null });
+const commit = (i: number) => ({ hash: `h${i}`, dateMs: i, message: `mnemo: fait x${i}.md`, fiches: [`x${i}.md`], session: null, annulable: true, annulation: null, informations: [], autres: 0 });
 const vingtCinq = () => activiteArchiviste([], Array.from({ length: ACTIVITE_MAX + 5 }, (_, i) => commit(i)), []);
 
 afterEach(cleanup);

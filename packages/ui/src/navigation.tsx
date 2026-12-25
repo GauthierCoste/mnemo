@@ -8,16 +8,21 @@ import type { SessionVue } from '@mnemo/contrat';
 import type { Projet } from './palette/resultats.ts';
 import { destinationDeSession, type DestinationSession } from './sessions/groupes.ts';
 import type { Action } from './raccourcis.ts';
+import { useAffichage } from './version/version.tsx';
 
-export type Vue = 'sessions' | 'memoire' | 'reglages';
+export type Vue = 'sessions' | 'agents' | 'memoire' | 'reglages';
 
-/** Onglets de la vue Mémoire, dans l'ordre de la barre : Archiviste (par défaut), Fichiers, Graph 3D, Entraîner. */
-export type OngletMemoire = 'archiviste' | 'fichiers' | 'graphe' | 'entrainer';
+export type PanneauSessions = 'dossier' | 'contexte';
+
+/** Onglets de la vue Mémoire ; ceux de chaque version : `version/affichage.ts`. */
+export type OngletMemoire = 'archiviste' | 'fichiers' | 'graphe' | 'entrainer' | 'appris';
 
 export type Navigation = {
 	vue: Vue;
 	/** Change de vue ; retenu si la vue affichée a une garde de sortie qui refuse (modifications non enregistrées). */
 	aller(vue: Vue): void;
+	/** Fait `effet` comme un changement de vue : retenu par la garde de sortie, s'il y en a une. */
+	quitterPour(effet: () => void): void;
 	/**
 	 * Garde de sortie de la vue affichée (Réglages : modifications non enregistrées) : `vrai` retient tout changement de vue,
 	 * qui attend dans `sortieRetenue` jusqu'à `poursuivreSortie` (la faire) ou `annulerSortie` (rester). null : aucune garde.
@@ -56,6 +61,11 @@ export type Navigation = {
 	 * sa ligne du tiroir des terminées ; l'archiviste vivant, dans son tiroir. Les appelants passent par `useOuvrirSession`.
 	 */
 	ouvrirSession(session: SessionVue, o?: { zoom?: boolean }): void;
+	panneauxSessions: Readonly<Record<PanneauSessions, boolean>>;
+	montrerPanneau(panneau: PanneauSessions, visible: boolean): void;
+	/** Compte les demandes de « + Session » de la barre de titre ; la vue Sessions ouvre alors son dialogue. */
+	nouvellesSessionsDemandees: number;
+	demanderNouvelleSession(): void;
 	/** Projet au premier plan (filtre « Ce projet » de la palette) : de la session choisie dans Sessions, de la fiche ouverte dans Mémoire › Fichiers ; null sans projet. */
 	projetPremierPlan: Projet | null;
 	definirProjetPremierPlan(p: Projet | null): void;
@@ -74,8 +84,15 @@ export function FournisseurNavigation(p: {
 	tiroirInitial?: boolean;
 	paletteInitiale?: boolean;
 }): ReactNode {
-	const [vue, setVue] = useState<Vue>(p.vueInitiale ?? 'sessions');
-	const [ongletMemoire, choisirOngletMemoire] = useState<OngletMemoire>(p.ongletMemoireInitial ?? 'archiviste');
+	const affichage = useAffichage();
+	const [vueChoisie, setVue] = useState<Vue>(p.vueInitiale ?? 'sessions');
+	// une vue ou un onglet que la version n'a pas : son équivalent, sans oublier le choix
+	const vue = affichage.vues.includes(vueChoisie) ? vueChoisie : 'reglages';
+	const [ongletChoisi, choisirOngletMemoire] = useState<OngletMemoire>(p.ongletMemoireInitial ?? affichage.ongletMemoireParDefaut);
+	const ongletMemoire = affichage.ongletsMemoire.includes(ongletChoisi) ? ongletChoisi : affichage.ongletMemoireParDefaut;
+	const [panneauxSessions, setPanneaux] = useState<Record<PanneauSessions, boolean>>({ dossier: true, contexte: true });
+	const montrerPanneau = useCallback((panneau: PanneauSessions, visible: boolean) => setPanneaux((x) => ({ ...x, [panneau]: visible })), []);
+	const [nouvellesSessionsDemandees, setNouvelles] = useState(0);
 	const [tiroir, setTiroir] = useState({ ouvert: p.tiroirInitial ?? false, grand: false });
 	const [paletteOuverte, setPalette] = useState(p.paletteInitiale ?? false);
 	const [ficheDemandee, setFicheDemandee] = useState<Navigation['ficheDemandee']>(null);
@@ -137,6 +154,16 @@ export function FournisseurNavigation(p: {
 		return () => void abonnes.current.delete(f);
 	}, []);
 
+	const demanderNouvelleSession = useCallback(
+		() =>
+			quitter(() => {
+				setVue('sessions');
+				setTiroir({ ouvert: false, grand: false });
+				setNouvelles((n) => n + 1);
+			}),
+		[quitter],
+	);
+
 	const ouvrirFiche = useCallback(
 		(chemin: string) =>
 			quitter(() => {
@@ -181,6 +208,11 @@ export function FournisseurNavigation(p: {
 		() => ({
 			vue,
 			aller,
+			quitterPour: quitter,
+			panneauxSessions,
+			montrerPanneau,
+			nouvellesSessionsDemandees,
+			demanderNouvelleSession,
 			definirGardeSortie,
 			sortieRetenue: sortie !== null,
 			poursuivreSortie,
@@ -209,6 +241,11 @@ export function FournisseurNavigation(p: {
 		[
 			vue,
 			aller,
+			quitter,
+			panneauxSessions,
+			montrerPanneau,
+			nouvellesSessionsDemandees,
+			demanderNouvelleSession,
 			definirGardeSortie,
 			sortie,
 			poursuivreSortie,

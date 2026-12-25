@@ -25,6 +25,7 @@ import { Bouton } from '../../commun/Bouton.tsx';
 import s from './Agents.module.css';
 import { BlocApparence } from './BlocApparence.tsx';
 import { BlocClasse } from './BlocClasse.tsx';
+import { useAffichage } from '../../../version/version.tsx';
 import { BlocEquipement } from './BlocEquipement.tsx';
 import { BlocMission } from './BlocMission.tsx';
 import { BlocCapacites } from './BlocCapacites.tsx';
@@ -88,6 +89,7 @@ export function AtelierAgent(p: {
 	useEffect(() => surModifie(modifie), [surModifie, modifie]);
 
 	const nav = useNavigation();
+	const affichage = useAffichage();
 	const modifieCourant = useRef(modifie);
 	modifieCourant.current = modifie;
 	const { definirGardeSortie } = nav;
@@ -192,7 +194,7 @@ export function AtelierAgent(p: {
 				<footer className={s.pied} aria-label={t.enregistrement}>
 					{nav.sortieRetenue && (
 						<div className={s.avis} role="alert">
-							<p>{t.sortieRetenue}</p>
+							<p>{(affichage.reglagesAvances ? t.sortieRetenue : t.sortieRetenueAgents)}</p>
 							<div className={s.actions}>
 								<Bouton genre="primaire" petit disabled={envoi} indisponible={raisonsBloquantes && { raison: idRaison }} onClick={() => void enregistrerPuisPartir()}>
 									{textes.commun.actions.enregistrer}
@@ -263,6 +265,11 @@ export function AtelierAgent(p: {
 					surMoteur={changerMoteur}
 					surModele={(modele) => changer({ modele })}
 				/>
+				{!affichage.equipementAvance && base.editable.plugins.length > 0 && brouillon.plugins.length === 0 && (
+					<p className={s.avertissement} role="status">
+						{t.pluginsRetires(base.editable.plugins.length)}
+					</p>
+				)}
 				<BlocEquipement
 					editable={brouillon}
 					detail={d}
@@ -272,7 +279,7 @@ export function AtelierAgent(p: {
 					focus={focus}
 					surFocusFait={() => setFocus(null)}
 				/>
-				<BlocCapacites hooks={brouillon.hooks} surChange={(hooks) => changer({ hooks })} />
+				{affichage.equipementAvance && <BlocCapacites hooks={brouillon.hooks} surChange={(hooks) => changer({ hooks })} />}
 				<BlocMission consigne={brouillon.consigne} consigneParDefaut={d.consigneParDefaut} surChange={(consigne) => changer({ consigne })} />
 				<GererAgent detail={d} modifie={modifie} surDuplique={p.surDuplique} surSupprime={p.surSupprime} />
 			</div>

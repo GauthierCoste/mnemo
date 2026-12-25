@@ -3,7 +3,7 @@
  * import dynamique) : une fausse `Api` et une fausse `Connexion` sur les données de `demo-donnees.ts`, pour voir les vues
  * sans service. Jamais dans la construction de production.
  */
-import type { ChoixLangue, EtapeCalcul } from '@mnemo/commun';
+import type { ChoixLangue, EtapeCalcul, VersionInterface } from '@mnemo/commun';
 import { ErreurApi, type Api } from './api.ts';
 import { creerEntrainementDemo, type DepartEntrainementDemo } from './demo-entrainement.ts';
 import { lotsDemo } from './demo-lots.ts';
@@ -18,6 +18,7 @@ import type { Client } from './contexte.tsx';
 import { ecranInitial, EFFACER_LIGNE, effacerInvite, indicateur, invite, majIndicateur, messageUtilisateur, NL, outil, reponse, sansSequences } from './demo-terminal.ts';
 import {
 	COMMITS_DEMO,
+	INFORMATIONS_DEMO,
 	DOSSIER_DES_PROJETS_DEMO,
 	DOSSIERS_DEMO,
 	FICHES_DEMO,
@@ -82,6 +83,7 @@ import {
 	type TrouveVue,
 	type ReponseFenetres,
 	type ReponseQuotas,
+	type ReponseEcritureAnnulee,
 } from '@mnemo/contrat';
 import { A_TRAITER_MAX, avecAvertissements, consigneATraiter, demandeTout, DOCUMENTS_MAX, DOSSIERS_FIXES, estIdMoteur, estNiveauModeles, ECHANTILLON_NATURE, motifSiNonCherchable, plier, PROFIL_ARCHIVISTE, PROFIL_TRAVAIL, TAILLE_MAX_DOCUMENT, tailleLisible } from '@mnemo/commun';
 
@@ -455,6 +457,10 @@ function filDuJour(memoire: Memoire, commitsEnPlus: FilVue['commits']): FilVue {
 		message,
 		fiches,
 		session: rang === null ? null : (SESSIONS_DEMO[rang]?.id ?? null),
+		annulable: true,
+		annulation: null,
+		informations: INFORMATIONS_DEMO[message] ?? [],
+		autres: 0,
 	}));
 	const tous = [...commitsEnPlus, ...commits].sort((a, b) => b.dateMs - a.dateMs);
 	return { commits: tous, tronque: false, aConfirmer, montees, modifications: [] };
@@ -719,6 +725,8 @@ export type OptionsDemo = {
 	entrainement?: DepartEntrainementDemo;
 	/** Valeur de départ du réglage `interface.langue` (`&langue=en`) ; absent : la langue du système. */
 	langue?: ChoixLangue;
+	/** Valeur de départ du réglage `interface.version` (`&version=simplifiee`) ; absent : la complète. */
+	version?: VersionInterface;
 	/** Quelques centaines de fiches fictives en plus, comme dans un coffre réel (`&volume=1`) : voir `demo-volume.ts`. */
 	volume?: boolean;
 };
@@ -742,7 +750,7 @@ function creerApiDemo(monde: Monde, connexion: FausseConnexion, o: OptionsDemo):
 
 	function memoireChangee(message: string, fiches: string[]): void {
 		monde.memoire.modifieeMs = Date.now();
-		monde.commitsEnPlus.unshift({ hash: empreinte(message + Date.now()).slice(0, 7), dateMs: Date.now(), message, fiches, session: null });
+		monde.commitsEnPlus.unshift({ hash: empreinte(message + Date.now()).slice(0, 7), dateMs: Date.now(), message, fiches, session: null, annulable: true, annulation: null, informations: [], autres: 0 });
 		monde.fil = filDuJour(monde.memoire, monde.commitsEnPlus);
 		connexion.diffuser({ type: 'memoire', modifieeMs: monde.memoire.modifieeMs });
 	}
@@ -846,6 +854,8 @@ function creerApiDemo(monde: Monde, connexion: FausseConnexion, o: OptionsDemo):
 
 	/** Comme le service : les fiches à servir de la session, rendues et diffusées. */
 	const aServir = new Map<string, string[]>();
+	/** Écritures annulées : le commit, puis celui qui l'annule. Les fiches de démonstration ne changent pas. */
+	const annulations = new Map<string, string>();
 	function aServirDe(session: string, chemins: string[]): { chemins: string[] } {
 		aServir.set(session, chemins);
 		connexion.diffuser({ type: 'aServir', session, chemins });
@@ -1015,7 +1025,7 @@ function creerApiDemo(monde: Monde, connexion: FausseConnexion, o: OptionsDemo):
 			}
 			case ROUTES.fil: {
 				const jour = params['jour'] ?? '';
-				return jour === aujourdhuiTexte() ? monde.fil : ({ commits: [], tronque: false, aConfirmer: monde.fil.aConfirmer, montees: monde.fil.montees, modifications: monde.fil.modifications } satisfies FilVue);
+				return jour === aujourdhuiTexte() ? { ...monde.fil, commits: monde.fil.commits.map((c) => ({ ...c, annulation: annulations.get(c.hash) ?? null })) } : ({ commits: [], tronque: false, aConfirmer: monde.fil.aConfirmer, montees: monde.fil.montees, modifications: monde.fil.modifications } satisfies FilVue);
 			}
 			case ROUTES.recherche: {
 				// comme le service : chaque mot doit figurer ; `dossier` et `genre` bornent ; `rapide=1` : les mots seuls, sans note du reranker
@@ -1084,6 +1094,15 @@ function creerApiDemo(monde: Monde, connexion: FausseConnexion, o: OptionsDemo):
 					}
 				}, DUREE_LIAISON_MS),
 			);
+		}
+		const aAnnuler = idDans(ROUTES.filAnnuler, chemin);
+		if (aAnnuler !== undefined) {
+			const annule = [...annulations].find(([, annulation]) => annulation === aAnnuler)?.[0];
+			if (annule === undefined) annulations.set(aAnnuler, empreinte(`annule ${aAnnuler}`).slice(0, 7));
+			else annulations.delete(annule);
+			monde.memoire.modifieeMs = Date.now();
+			connexion.diffuser({ type: 'memoire', modifieeMs: monde.memoire.modifieeMs });
+			return { commit: annulations.get(aAnnuler) ?? aAnnuler, fiches: [] } satisfies ReponseEcritureAnnulee;
 		}
 		const aValider = idDans(ROUTES.lotValider, chemin);
 		if (aValider !== undefined) return validerLot(decodeURIComponent(aValider), corps);
@@ -1312,7 +1331,8 @@ function creerApiDemo(monde: Monde, connexion: FausseConnexion, o: OptionsDemo):
 		}
 		return r;
 	};
-	let reglages = structuredClone(REGLAGES_DEMO).map((c) => (c.cle === 'interface.langue' && o.langue !== undefined ? { ...c, valeur: o.langue } : c));
+	const depart: Readonly<Record<string, string | undefined>> = { 'interface.langue': o.langue, 'interface.version': o.version };
+	let reglages = structuredClone(REGLAGES_DEMO).map((c) => ({ ...c, valeur: depart[c.cle] ?? c.valeur }));
 	const reglagesDemo = (): ReglagesVue => ({
 		champs: structuredClone(reglages),
 		avertissements: [],

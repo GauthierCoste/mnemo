@@ -1,0 +1,101 @@
+.fenetre {
+	margin: 10px 0 0;
+	color: var(--mu);
+	font-size: 12px;
+}
+
+.geste {
+	margin-top: 12px;
+}
+
+.section {
+	margin: 18px 0 4px;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.liste {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ligne {
+	border-radius: var(--r-2);
+}
+
+.ligne:hover,
+.ligne[data-depliee] {
+	background: var(--s2);
+}
+
+.tete {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding-right: 4px;
+}
+
+.fiche {
+	flex: 1;
+	min-width: 0;
+	padding: 6px 8px;
+	border: 0;
+	background: none;
+	color: var(--tx);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.titre {
+	display: block;
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ligne[data-depliee] .titre {
+	white-space: normal;
+}
+
+.sous {
+	display: block;
+	color: var(--mu);
+	font-size: 11.5px;
+}
+
+.ecarter {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--mu);
+	cursor: pointer;
+}
+
+.ecarter:hover {
+	color: var(--red);
+	background: color-mix(in srgb, var(--red) 12%, transparent);
+}
+
+.coupure {
+	margin: 0 0 6px;
+}
+
+.ecartees {
+	margin-top: 14px;
+	color: var(--mu);
+}
+
+.ecartees summary {
+	cursor: pointer;
+}
+
+.ecartees li {
+	padding: 4px 4px 4px 8px;
+}

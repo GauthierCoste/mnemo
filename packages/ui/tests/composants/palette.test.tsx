@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DonneesGraphe, EtatModelesVue, FicheGraphe, FicheVue, TrouveRechercheVue } from '@mnemo/contrat';
 import { Application } from '../../src/composants/Application.tsx';
 import { dossiersFaux } from '../aides/dossiers-faux.ts';
-import { creerFauxClient } from '../aides/faux-client.tsx';
+import { creerFauxClient, rendreApplication } from '../aides/faux-client.tsx';
 import { vueModeles, vueSelonReranker } from '../aides/modeles.ts';
 
 vi.mock('../../src/terminal/Terminal.tsx', () => ({
@@ -67,7 +67,7 @@ const FICHE_STOCKS: TrouveRechercheVue = {
 type Appel = { params: Record<string, string>; signal: AbortSignal | undefined; repondre(trouves: TrouveRechercheVue[]): void };
 
 /** `recherche` : réponse du moteur selon les paramètres ; `differee` : chaque appel attend que le test y réponde. */
-function monter(o: { recherche?: (p: Record<string, string>) => TrouveRechercheVue[]; differee?: boolean; modeles?: 'absent' | 'arrete' | 'pret'; vueModeles?: EtatModelesVue; fiche?: () => unknown } = {}) {
+async function monter(o: { recherche?: (p: Record<string, string>) => TrouveRechercheVue[]; differee?: boolean; modeles?: 'absent' | 'arrete' | 'pret'; vueModeles?: EtatModelesVue; fiche?: () => unknown } = {}) {
 	let modeles = o.modeles ?? 'pret';
 	const appels: Appel[] = [];
 	const recherche = o.recherche ?? ((p) => (p['q'] === 'stocks' ? [{ ...TROUVE, note: p['rapide'] === '1' ? null : 0.87 }] : []));
@@ -93,7 +93,7 @@ function monter(o: { recherche?: (p: Record<string, string>) => TrouveRechercheV
 			});
 		},
 	});
-	render(<Application client={faux.client} />);
+	await rendreApplication(<Application client={faux.client} />);
 	const recherches = () =>
 		faux.api.lire.mock.calls.filter(([chemin]) => chemin === '/api/recherche').map(([, params, options]) => ({ params: params as Record<string, string>, signal: (options as { signal?: AbortSignal } | undefined)?.signal }));
 	return { faux, appels, recherches };
@@ -115,7 +115,7 @@ async function ouvrirEtTaper(texte: string) {
 
 describe('palette ⌘K', () => {
 	it('⌘K / Ctrl+K ouvre la palette, Échap la ferme et rend le focus', async () => {
-		monter();
+		await monter();
 		const memoire = within(vues()).getByRole('button', { name: /Mémoire/ });
 		memoire.focus();
 		await act(async () => fireEvent.keyDown(document, { code: 'KeyK', key: 'k', metaKey: true }));
@@ -127,7 +127,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('« stocks » : la session qui correspond nettement, puis le classement du moteur (mots seuls, puis complet)', async () => {
-		const { recherches } = monter();
+		const { recherches } = await monter();
 		await ouvrirEtTaper('stocks');
 		await waitFor(() => expect(screen.getByText('87 %')).toBeTruthy());
 		expect(textes()).toEqual([expect.stringContaining('Refondre le module stocks pour gérer les lots'), expect.stringContaining('premier périmé')]);
@@ -138,7 +138,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('ordre du moteur : une fiche au titre correspondant mais mal notée passe après une meilleure réponse du moteur', async () => {
-		monter({ recherche: () => [{ ...TROUVE, note: 0.9 }, { ...FICHE_STOCKS, note: 0.4 }] });
+		await monter({ recherche: () => [{ ...TROUVE, note: 0.9 }, { ...FICHE_STOCKS, note: 0.4 }] });
 		await ouvrirEtTaper('stocks');
 		await waitFor(() => expect(screen.getByText('90 %')).toBeTruthy());
 		expect(textes()).toEqual([
@@ -151,7 +151,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('sessions : seulement si objectif ou dossier correspond nettement (mot entier ou début de 3 lettres)', async () => {
-		monter({ recherche: () => [] });
+		await monter({ recherche: () => [] });
 		const champ = await ouvrirEtTaper('csv');
 		await waitFor(() => expect(textes()).toEqual([expect.stringContaining("Corriger l'export CSV")]));
 		fireEvent.change(champ, { target: { value: 'ock' } });
@@ -164,7 +164,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('la palette ne demande l’historique (sessions terminées) qu’à son ouverture : fermée, aucune requête de sa part', async () => {
-		const { faux } = monter({ recherche: () => [] });
+		const { faux } = await monter({ recherche: () => [] });
 		const historique = () => faux.api.lire.mock.calls.filter(([chemin]) => chemin === '/api/historique').length;
 		// les requêtes du départ viennent d'autres vues (Sessions : compte des terminées), pas de la palette fermée
 		await act(async () => new Promise((r) => setTimeout(r, 50)));
@@ -176,14 +176,14 @@ describe('palette ⌘K', () => {
 	});
 
 	it('une session terminée se trouve par son objectif, après les vivantes, avec son état', async () => {
-		monter({ recherche: () => [] });
+		await monter({ recherche: () => [] });
 		await ouvrirEtTaper('facture durand');
 		await waitFor(() => expect(textes()).toEqual([expect.stringContaining('Relance facture Durand')]));
 		expect(within(options()[0]!).getByLabelText('Terminée')).toBeTruthy();
 	});
 
 	it('affichage provisoire (titres) puis remplacé par le moteur ; la sélection suit l’élément choisi', async () => {
-		const { appels } = monter({ differee: true });
+		const { appels } = await monter({ differee: true });
 		const champ = await ouvrirEtTaper('stocks');
 		expect(textes()).toEqual([expect.stringContaining('Refondre le module stocks'), expect.stringContaining('Module stocks'), expect.stringContaining('Marc Lefèvre')]);
 		fireEvent.keyDown(champ, { key: 'ArrowDown' });
@@ -202,7 +202,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('le texte change : la requête en cours est abandonnée ; rien sous deux caractères', async () => {
-		const { appels, recherches } = monter({ differee: true });
+		const { appels, recherches } = await monter({ differee: true });
 		const champ = await ouvrirEtTaper('s');
 		await new Promise((r) => setTimeout(r, 200));
 		expect(recherches()).toEqual([]);
@@ -221,7 +221,7 @@ describe('palette ⌘K', () => {
 
 	it('chaque résultat : genre (libellé accessible), titre, chemin court, extrait surligné ; jamais de HTML injecté', async () => {
 		const piege = '<img src=x onerror="alert(1)">';
-		monter({
+		await monter({
 			recherche: (p) => [
 				{ ...FICHE_STOCKS, texte: `${piege} Module stocks\n\nGestion des stocks ${piege}`, note: p['rapide'] === '1' ? null : 0.66 },
 				{ ...TROUVE, contexte: 'sources › Cahier des charges', note: null },
@@ -245,7 +245,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('filtres d’un clic : Tout, Sessions, Fiches, Documents ; ←/→ entre eux ; gardés pendant l’ouverture', async () => {
-		const { recherches } = monter({
+		const { recherches } = await monter({
 			// le service filtre lui-même par genre
 			recherche: (p) => [...(p['genre'] === 'document' ? [] : [{ ...FICHE_STOCKS, note: null }]), ...(p['genre'] === 'fiche' ? [] : [{ ...TROUVE, note: null }])],
 		});
@@ -280,7 +280,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('« Ce projet » : présent quand une session d’un projet est au premier plan ; borne sessions et moteur à sa position', async () => {
-		const { recherches } = monter();
+		const { recherches } = await monter();
 		await ouvrirEtTaper('stocks');
 		const filtres = screen.getByRole('group', { name: 'Filtres' });
 		const ceProjet = within(filtres).getByRole('button', { name: /Ce projet/ });
@@ -295,7 +295,7 @@ describe('palette ⌘K', () => {
 			chemin: FICHE_STOCKS.chemin, titre: 'Module stocks', type: 'sujet', proprietes: [], corps: 'Gestion des lots.\n', brut: '# Module stocks\n', empreinte: 'e', liens: { sortants: [], entrants: [] }, sessions: [], sessionsTotal: 0, avertissements: [],
 			projet: { projet: 'erp-saas', position: 'projets/erp-saas' },
 		};
-		const { recherches } = monter({ recherche: () => [{ ...FICHE_STOCKS }], fiche: () => vue });
+		const { recherches } = await monter({ recherche: () => [{ ...FICHE_STOCKS }], fiche: () => vue });
 		const champ = await ouvrirEtTaper('stocks');
 		await within(screen.getByRole('listbox')).findByText(/Gestion des lots/);
 		fireEvent.keyDown(champ, { key: 'ArrowDown' });
@@ -314,7 +314,7 @@ describe('palette ⌘K', () => {
 			chemin: DEVIS.chemin, titre: 'Devis', type: 'sujet', proprietes: [], corps: 'Gestion des lots du devis.\n', brut: '# Devis\n', empreinte: 'e', liens: { sortants: [], entrants: [] }, sessions: [], sessionsTotal: 0, avertissements: [],
 			projet: { projet: 'Acme', position: 'travail/acme' },
 		};
-		const { recherches } = monter({ recherche: () => [{ ...DEVIS }], fiche: () => vue });
+		const { recherches } = await monter({ recherche: () => [{ ...DEVIS }], fiche: () => vue });
 		const champ = await ouvrirEtTaper('stocks');
 		await within(screen.getByRole('listbox')).findByText(/Gestion des lots/);
 		fireEvent.keyDown(champ, { key: 'ArrowDown' });
@@ -328,7 +328,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('« Ce projet » désactivé avec « Documents » (info-bulle), le moteur sans dossier ; rétabli en quittant Documents', async () => {
-		const { recherches } = monter();
+		const { recherches } = await monter();
 		await ouvrirEtTaper('stocks');
 		const filtres = screen.getByRole('group', { name: 'Filtres' });
 		const ceProjet = within(filtres).getByRole('button', { name: /Ce projet/ }) as HTMLButtonElement;
@@ -346,7 +346,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('modèles arrêtés : « mots seulement » et « Démarrer les modèles » (la palette ne les démarre jamais d’elle-même)', async () => {
-		const { faux } = monter({ modeles: 'arrete', recherche: () => [{ ...TROUVE, note: null }] });
+		const { faux } = await monter({ modeles: 'arrete', recherche: () => [{ ...TROUVE, note: null }] });
 		await ouvrirEtTaper('stocks');
 		const demarrer = await screen.findByRole('button', { name: 'Démarrer les modèles' });
 		expect(screen.getByText(/Mots seulement/)).toBeTruthy();
@@ -358,19 +358,19 @@ describe('palette ⌘K', () => {
 	});
 
 	it('modèles coupés partout : « mots seulement : modèles coupés », sans bouton ; sens seul : dit, sans bouton', async () => {
-		monter({ vueModeles: vueModeles({ niveau: 'coupes', gardien: 'arrete', sens: 'exclu', reranker: 'exclu' }), recherche: () => [{ ...TROUVE, note: null }] });
+		await monter({ vueModeles: vueModeles({ niveau: 'coupes', gardien: 'arrete', sens: 'exclu', reranker: 'exclu' }), recherche: () => [{ ...TROUVE, note: null }] });
 		await ouvrirEtTaper('stocks');
 		expect(await screen.findByText('Mots seulement : modèles coupés.')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Démarrer les modèles' })).toBeNull();
 		cleanup();
-		monter({ vueModeles: vueModeles({ niveau: 'sens', reranker: 'exclu' }), recherche: () => [{ ...TROUVE, note: null }] });
+		await monter({ vueModeles: vueModeles({ niveau: 'sens', reranker: 'exclu' }), recherche: () => [{ ...TROUVE, note: null }] });
 		await ouvrirEtTaper('stocks');
 		expect(await screen.findByText('Sans notes : sens seul, pas de reclassement.')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Démarrer les modèles' })).toBeNull();
 	});
 
 	it('modèles prêts, ou réponse notée : pas de mention « mots seulement »', async () => {
-		monter({ modeles: 'pret', recherche: () => [{ ...TROUVE, note: null }] });
+		await monter({ modeles: 'pret', recherche: () => [{ ...TROUVE, note: null }] });
 		await ouvrirEtTaper('stocks');
 		await within(screen.getByRole('listbox')).findByText(/premier périmé/);
 		await new Promise((r) => setTimeout(r, 450));
@@ -379,7 +379,7 @@ describe('palette ⌘K', () => {
 
 	it('fiche et information de la même fiche : une seule option, l’information en sous-ligne (genre, note, extrait)', async () => {
 		const info = { ...TROUVE, id: `${FICHE_STOCKS.chemin}#^f-0003`, chemin: FICHE_STOCKS.chemin, typeFiche: 'sujet', texte: 'Les stocks sont suivis par lot.', note: 0.61 };
-		monter({ recherche: (p) => (p['rapide'] === '1' ? [] : [info, { ...FICHE_STOCKS, note: 0.5 }]) });
+		await monter({ recherche: (p) => (p['rapide'] === '1' ? [] : [info, { ...FICHE_STOCKS, note: 0.5 }]) });
 		await ouvrirEtTaper('stocks');
 		await waitFor(() => expect(textes().some((t) => t.includes('suivis par lot'))).toBe(true));
 		const groupe = options().filter((x) => x.textContent?.includes('Module stocks'));
@@ -390,7 +390,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('menu aligné sur le champ de la barre de titre : même bord gauche, même largeur, juste dessous ; suit le champ et la fenêtre', async () => {
-		monter();
+		await monter();
 		const commande = within(screen.getByRole('banner')).getByRole('button', { name: /Chercher une session/ });
 		let rect = { left: 312, top: 8, bottom: 36, right: 732, width: 420, height: 28, x: 312, y: 8 };
 		vi.spyOn(commande, 'getBoundingClientRect').mockImplementation(() => ({ ...rect, toJSON: () => rect }) as DOMRect);
@@ -419,7 +419,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('flèches puis Entrée sur un résultat du moteur → Mémoire › Fichiers, palette fermée', async () => {
-		monter({ recherche: () => [{ ...TROUVE }, { ...FICHE_STOCKS }] });
+		await monter({ recherche: () => [{ ...TROUVE }, { ...FICHE_STOCKS }] });
 		const champ = await ouvrirEtTaper('stocks');
 		await waitFor(() => expect(textes()).toHaveLength(3));
 		await within(screen.getByRole('listbox')).findByText(/premier périmé/);
@@ -434,7 +434,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('Entrée sur la session → vue Sessions, session en grand dans la grille', async () => {
-		monter();
+		await monter();
 		await act(async () => fireEvent.click(within(vues()).getByRole('button', { name: /Mémoire/ })));
 		const champ = await ouvrirEtTaper('stocks');
 		await waitFor(() => expect(textes()[0]).toContain('Refondre le module stocks'));
@@ -445,7 +445,7 @@ describe('palette ⌘K', () => {
 	});
 
 	it('Tab et Maj+Tab restent dans la palette (piège du focus) : du champ aux filtres et retour', async () => {
-		monter();
+		await monter();
 		const champ = await ouvrirEtTaper('stocks');
 		const tout = within(screen.getByRole('group', { name: 'Filtres' })).getByRole('button', { name: 'Tout' });
 		// Le navigateur ne déplace pas le focus : la palette garde la main (événement annulé), le focus reste dedans.

@@ -12,6 +12,8 @@
 }
 
 .corps {
+	/* sans la barre du haut, le corps garde la ligne qui s'étire */
+	grid-row: 2;
 	position: relative;
 	display: flex;
 	min-height: 0;

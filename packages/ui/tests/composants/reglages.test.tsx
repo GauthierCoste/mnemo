@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../../src/client/api.ts';
 import { Application } from '../../src/composants/Application.tsx';
-import { creerFauxClient } from '../aides/faux-client.tsx';
+import { creerFauxClient, rendreApplication } from '../aides/faux-client.tsx';
 import { stockage } from '../aides/stockage.ts';
 
 // Les terminaux de la vue Sessions (restée montée) : huit xterm injecteraient ~440 Ko de CSS et réécriraient le DOM en
@@ -81,7 +81,7 @@ const enregistrerVue = (_p: unknown, corps: { valeurs: Record<string, unknown> }
 /** Réglages ouverts sur l'onglet Réglages ; `section` ouvre une section du panneau et rend le contenu de l'onglet. */
 async function ouvrirReglages(reponses: Record<string, unknown> = {}) {
 	const faux = creerFauxClient({ ...REPONSES, ...reponses });
-	render(<Application client={faux.client} />);
+	await rendreApplication(<Application client={faux.client} />);
 	const nav = screen.getByRole('navigation');
 	await act(async () => within(nav).getByRole('button', { name: /Réglages/ }).click());
 	await act(async () => screen.getByRole('tab', { name: 'Réglages' }).click());
@@ -100,9 +100,9 @@ const glisser = (element: HTMLElement, valeur: string) => act(async () => fireEv
 const blocDe = (page: HTMLElement, nom: string): HTMLElement => curseur(page, nom).closest('div')!;
 
 describe('rail : Réglages en bas', () => {
-	it('la roue dentée est la dernière entrée du rail, poussée en bas, avec son raccourci', () => {
+	it('la roue dentée est la dernière entrée du rail, poussée en bas, avec son raccourci', async () => {
 		const faux = creerFauxClient(REPONSES);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		const nav = screen.getByRole('navigation');
 		const boutons = within(nav).getAllByRole('button');
 		expect(boutons.map((b) => b.textContent?.replace(/\d+$/u, ''))).toEqual(['Sessions', 'Mémoire', 'Réglages']);
@@ -116,7 +116,7 @@ describe('rail : Réglages en bas', () => {
 
 	it('⌥, ouvre les Réglages', async () => {
 		const faux = creerFauxClient(REPONSES);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		const nav = screen.getByRole('navigation');
 		await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Comma', key: ',', metaKey: true })));
 		expect(within(nav).getByRole('button', { name: /Réglages/ }).getAttribute('aria-current')).toBeNull();
@@ -131,7 +131,7 @@ describe('vue Réglages', () => {
 		const valeurs = stockage();
 		valeurs.set('mnemo.reglages.onglet', 'systeme');
 		const faux = creerFauxClient(REPONSES);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		await act(async () => within(screen.getByRole('navigation')).getByRole('button', { name: /Réglages/ }).click());
 		// une valeur retenue avant la 1.9 mène à l'onglet qui a repris son contenu
 		expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Agents', 'Réglages', 'Documentation']);
@@ -401,7 +401,7 @@ describe('couleur principale', () => {
 	/** Réglages › Système ouvert ; rend le nuancier. */
 	async function ouvrirCouleur(reponses: Record<string, unknown>): Promise<{ faux: ReturnType<typeof creerFauxClient>; nuancier: HTMLElement }> {
 		const faux = creerFauxClient({ ...REPONSES, '/api/reglages': vue, ...reponses });
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		await act(async () => within(screen.getByRole('navigation')).getByRole('button', { name: /Réglages/ }).click());
 		await act(async () => screen.getByRole('tab', { name: 'Réglages' }).click());
 		await act(async () => within(screen.getByRole('navigation', { name: 'Sections des réglages' })).getByRole('button', { name: /^Système/u }).click());
@@ -410,7 +410,7 @@ describe('couleur principale', () => {
 
 	it('posée sur --ac au chargement, d’après le réglage', async () => {
 		const faux = creerFauxClient({ ...REPONSES, '/api/reglages': vue });
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		await waitFor(() => expect(racine().getPropertyValue('--ac')).toBe('#ff8800'));
 	});
 

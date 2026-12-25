@@ -67,6 +67,7 @@ export const reglages: Forme<typeof fr> = {
 		},
 		systeme: { titre: 'System', sous: 'Mnemo running here, and how it looks.', service: 'Service', modeles: 'Local models', interface: 'Interface' },
 	},
+	simples: { sous: 'Every choice is saved right away.' },
 	disposition: {
 		'contexte.seuilInjection': 'Injection threshold',
 		'contexte.injectionsParMessage': 'Injected notes',
@@ -103,6 +104,8 @@ export const reglages: Forme<typeof fr> = {
 		'memoire.poids_observe': 'Observed',
 		'memoire.poids_infere': 'Inferred',
 		'memoire.repetitions': 'Repeats before suggesting an instruction',
+		'archiviste.demander': 'Ask before writing',
+		'archiviste.demander.aide': 'sensitive writes wait for approval',
 		'archiviste.typesAConfirmer': 'Note types',
 		'service.navigateur': 'Opens in',
 		'service.navigateur.aide': 'when Mnemo starts',
@@ -161,6 +164,10 @@ export const reglages: Forme<typeof fr> = {
 		'entrainement.seuilSures': {
 			libelle: 'Threshold of « Accept confident ones »',
 			explication: 'Minimum confidence of Claude, for every note of a message, to validate the message without review; 0 %: every complete proposal.',
+		},
+		'archiviste.demander': {
+			libelle: 'Ask before writing',
+			explication: 'Agents’ sensitive writes (inferred or high-stakes facts, merges, deletions) wait for approval. Off: they are written on their own and can be undone from “Learned”.',
 		},
 		'archiviste.typesAConfirmer': {
 			libelle: 'Note types to confirm',
@@ -226,7 +233,12 @@ export const reglages: Forme<typeof fr> = {
 			libelle: 'Interface language',
 			explication: 'Language of the interface and the desktop app; “System language” follows the system language. Memory content is never translated.',
 			choix: { systeme: 'System language', fr: 'Français', en: 'English' },
+		},		'interface.version': {
+			libelle: 'Interface version',
+			explication: 'Simplified version (sessions, agents, memory) or full version.',
+			choix: { a_choisir: 'To choose', simplifiee: 'Simplified', complete: 'Full' },
 		},
+
 		'memoire.seuilRappel': {
 			libelle: 'Recall threshold',
 			explication: 'Minimum relevance of a search result for it to be recalled to sessions; the confidence of a fact only affects its rank.',

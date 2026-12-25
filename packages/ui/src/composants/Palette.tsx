@@ -17,13 +17,15 @@ import type { Textes } from '../langue/textes.ts';
 import { useNavigation } from '../navigation.tsx';
 import { positionMenu, useRectAncre } from '../palette/ancrage.ts';
 import { cheminCourt, corpsDe, extrait, libelleGenre, surligner, titreDe, type Segment } from '../palette/presentation.ts';
-import { demandeAuMoteur, estDocument, FILTRES, motsDe, projetUtilisable, resultatsPalette, type Filtre, type Resultat } from '../palette/resultats.ts';
+import { correspondNettement, demandeAuMoteur, estDocument, FILTRES, motsDe, projetUtilisable, resultatsPalette, type Filtre, type Resultat } from '../palette/resultats.ts';
 import { useRechercheMoteur } from '../palette/useRechercheMoteur.ts';
 import { pourcentage } from '../sessions/classement.ts';
 import { cx } from './commun/classes.ts';
 import { DePlus, useToutPour } from './commun/DePlus.tsx';
 import { avisModeles } from './modeles/avis-modeles.ts';
 import s from './Palette.module.css';
+import { useChangerVersion } from '../version/changer-version.ts';
+import { useVersion } from '../version/version.tsx';
 import { useOuvrirSession } from './sessions/ouvrir-session.ts';
 import { Point } from './sessions/Point.tsx';
 
@@ -75,8 +77,15 @@ function PaletteOuverte(p: { texteInitial: string; surOuverture(): void; ancre: 
 		[q, connues, graphe.donnees, moteur.trouves, filtre, projet, tout],
 	);
 	const mots = useMemo(() => motsDe(q), [q]);
+	const { version } = useVersion();
+	const { changer } = useChangerVersion();
+	const autreVersion = version === 'complete' ? 'simplifiee' : 'complete';
+	const commande: Commande = { cle: 'commande:version', genre: 'commande', detail: autreVersion === 'complete' ? textes.coquille.version.simplifieeAide : textes.coquille.version.archiviste, libelle: autreVersion === 'complete' ? textes.coquille.version.passerComplete : textes.coquille.version.passerSimplifiee };
+	const options: (Resultat | Commande)[] = filtre === 'tout' && demandeLaCommande(mots, commande.libelle) ? [...resultats, commande] : resultats;
 	// la sélection suit l'élément choisi tant qu'il reste dans la liste (provisoire remplacé par le moteur, appel complet)
-	const courant = Math.max(0, resultats.findIndex((r) => r.cle === choisie));
+	const choisi = options.findIndex((r) => r.cle === choisie);
+	// la commande change toute l'interface : Entrée ne la fait que si elle a été choisie
+	const courant = choisi >= 0 ? choisi : resultats.length > 0 ? 0 : -1;
 
 	// Focus dans le champ à l'ouverture ; rendu à l'élément d'avant à la fermeture, sauf si un résultat a été ouvert.
 	useEffect(() => {
@@ -121,16 +130,17 @@ function PaletteOuverte(p: { texteInitial: string; surOuverture(): void; ancre: 
 		if (valeur) choisirFiltre(valeur);
 	}
 
-	function ouvrir(r: Resultat | undefined): void {
+	function ouvrir(r: Resultat | Commande | undefined): void {
 		if (!r) return;
 		ouverte.current = true;
 		nav.ouvrirPalette(false);
-		if (r.genre === 'session') ouvrirSession(r.session.id, { zoom: true });
+		if (r.genre === 'commande') changer(autreVersion);
+		else if (r.genre === 'session') ouvrirSession(r.session.id, { zoom: true });
 		else nav.ouvrirFiche(r.genre === 'provisoire' ? r.fiche.chemin : r.trouve.chemin);
 	}
 
 	const texte = q.trim();
-	const rien = texte !== '' && resultats.length === 0;
+	const rien = texte !== '' && options.length === 0;
 	return (
 		<>
 			<div className={s.fond} onMouseDown={() => nav.ouvrirPalette(false)} aria-hidden="true" />
@@ -142,9 +152,9 @@ function PaletteOuverte(p: { texteInitial: string; surOuverture(): void; ancre: 
 						type="text"
 						role="combobox"
 						aria-label={t.champ}
-						aria-expanded={resultats.length > 0}
+						aria-expanded={options.length > 0}
 						aria-controls="palette-resultats"
-						aria-activedescendant={resultats.length ? `palette-${courant}` : undefined}
+						aria-activedescendant={courant >= 0 ? `palette-${courant}` : undefined}
 						aria-autocomplete="list"
 						placeholder={textes.coquille.barreTitre.chercher}
 						value={q}
@@ -155,12 +165,12 @@ function PaletteOuverte(p: { texteInitial: string; surOuverture(): void; ancre: 
 						onKeyDown={(e) => {
 							if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 								e.preventDefault();
-								if (!resultats.length) return;
+								if (!options.length) return;
 								const pas = e.key === 'ArrowDown' ? 1 : -1;
-								setChoisie(resultats[(courant + pas + resultats.length) % resultats.length]!.cle);
+								setChoisie(options[courant < 0 ? (pas > 0 ? 0 : options.length - 1) : (courant + pas + options.length) % options.length]!.cle);
 							} else if (e.key === 'Enter') {
 								e.preventDefault();
-								ouvrir(resultats[courant]);
+								ouvrir(options[courant]);
 							}
 						}}
 					/>
@@ -190,7 +200,7 @@ function PaletteOuverte(p: { texteInitial: string; surOuverture(): void; ancre: 
 						)}
 					</div>
 					<ul className={s.liste} role="listbox" id="palette-resultats" aria-label={t.resultats}>
-						{resultats.map((r, i) => (
+						{options.map((r, i) => (
 							<li
 								key={r.cle}
 								id={`palette-${i}`}
@@ -201,7 +211,7 @@ function PaletteOuverte(p: { texteInitial: string; surOuverture(): void; ancre: 
 								onMouseDown={(e) => e.preventDefault()}
 								onClick={() => ouvrir(r)}
 							>
-								<Ligne r={r} mots={mots} t={t} racine={racine} />
+								{r.genre === 'commande' ? <LigneCommande commande={r} mots={mots} t={t} /> : <Ligne r={r} mots={mots} t={t} racine={racine} />}
 							</li>
 						))}
 					</ul>
@@ -247,6 +257,28 @@ function PaletteOuverte(p: { texteInitial: string; surOuverture(): void; ancre: 
 const px = (o: Record<string, number>): CSSProperties => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, `${v}px`]));
 
 type TextesPalette = Textes['coquille']['palette'];
+
+type Commande = { cle: string; genre: 'commande'; libelle: string; detail: string };
+
+/** Les petits mots du libellé (« à », « la ») ne suffisent pas à proposer la commande. */
+const demandeLaCommande = (mots: readonly string[], libelle: string): boolean => mots.some((m) => m.length >= 4) && correspondNettement(mots, [libelle]);
+
+function LigneCommande(p: { commande: Commande; mots: readonly string[]; t: TextesPalette }): ReactNode {
+	return (
+		<>
+			<span className={s.note} />
+			<Icone genre="commande" libelle={p.t.genres.commande} />
+			<span className={s.texte}>
+				<span className={s.ligne1}>
+					<span className={s.titre}>
+						<Segments segments={surligner(p.commande.libelle, p.mots)} />
+					</span>
+				</span>
+				<span className={s.ligne2}>{p.commande.detail}</span>
+			</span>
+		</>
+	);
+}
 
 function Ligne(p: { r: Resultat; mots: readonly string[]; t: TextesPalette; racine: string }): ReactNode {
 	const r = p.r;
@@ -351,7 +383,7 @@ function Segments(p: { segments: readonly Segment[] }): ReactNode {
 	return p.segments.map((x, i) => (x.surligne ? <mark key={i}>{x.texte}</mark> : <span key={i}>{x.texte}</span>));
 }
 
-type GenreIcone = 'session' | 'archiviste' | 'fiche' | 'document' | 'fait' | 'consigne' | 'passage';
+type GenreIcone = 'commande' | 'session' | 'archiviste' | 'fiche' | 'document' | 'fait' | 'consigne' | 'passage';
 
 function iconeDe(t: TrouveRechercheVue): GenreIcone {
 	if (estDocument(t.typeFiche)) return t.genre === 'fiche' ? 'document' : 'passage';
@@ -359,6 +391,7 @@ function iconeDe(t: TrouveRechercheVue): GenreIcone {
 }
 
 const TRACES: Record<GenreIcone, string> = {
+	commande: 'M3 5h9 M9.5 2.5L12 5 9.5 7.5 M13 11H4 M6.5 8.5L4 11l2.5 2.5',
 	session: 'M2 3h12v10H2z M4.5 6.5l2 1.5-2 1.5 M8 10h3.5',
 	archiviste: 'M2 3h12v3H2z M3 6v7h10V6 M6.5 9h3',
 	fiche: 'M4 1.5h5l3 3v10H4z M9 1.5v3h3',

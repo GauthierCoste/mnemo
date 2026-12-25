@@ -22,6 +22,7 @@ import { ROUTES, type FicheVue, type ResultatEcriture } from '@mnemo/contrat';
 import { CorpsFiche } from '../../memoire/rendu-fiche.tsx';
 import { Bascule } from '../commun/Bascule.tsx';
 import { Bouton } from '../commun/Bouton.tsx';
+import { InjecterDansSession } from '../sessions/InjecterDansSession.tsx';
 import { useToast } from '../Toast.tsx';
 import { useAnnonceEcriture } from '../commun/annonce-ecriture.ts';
 import { useNavigationMemoire } from './navigation-memoire.tsx';
@@ -272,17 +273,17 @@ export function VueFiche(p: { chemin: string; fiche: Ressource<FicheVue>; editio
 		<div className={s.note}>
 			<div className={s.in}>
 				<div className={s.crumb}>
-					<span className={s.chemin}>{chemin.split('/').join(' / ')}</span>
-					<span className={s.espace} />
+					<span className={s.chemin} title={chemin}>{chemin.split('/').join(' / ')}</span>
 					<Bascule actif={edition} surChangement={basculerEdition}>
 						{t.edition}
 					</Bascule>
 					<Bouton petit onClick={() => memoire.voirDansLeGraphe(chemin)}>
 						{t.voirDansLeGraphe}
 					</Bouton>
-					<Bouton petit aria-expanded={dossier !== null} onClick={basculerDeplacement}>
+					<Bouton petit className={s.dernierAGauche} aria-expanded={dossier !== null} onClick={basculerDeplacement}>
 						{t.deplacer}
 					</Bouton>
+					<InjecterDansSession chemin={chemin} />
 				</div>
 				{quitter && (
 					<div role="alertdialog" aria-label={t.quitter.titre} className={s.quitter}>

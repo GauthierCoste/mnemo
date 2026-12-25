@@ -68,6 +68,15 @@
 	min-width: 0;
 }
 
+/* arbre | poignée | graphe */
+.grapheEtArbre {
+	display: grid;
+	grid-template-columns: var(--l-arbre, 260px) 0 minmax(0, 1fr);
+	min-height: 0;
+	min-width: 0;
+}
+
+.grapheEtArbre > *,
 .fichiers > * {
 	min-height: 0;
 }

@@ -4,15 +4,17 @@
  */
 import type { ReponseProfils } from '@mnemo/contrat';
 import type { ReactNode } from 'react';
+import { useAffichage } from '../../../version/version.tsx';
 import { useTextes } from '../../../langue/langue.tsx';
 import s from './AutresProfils.module.css';
 
 export function AutresProfils(p: { profils: ReponseProfils | undefined; erreur: string | null }): ReactNode {
 	const t = useTextes().sessions.nouvelle;
 	const a = t.autres;
+	const { archiviste } = useAffichage();
 	const lignes = [
 		...(p.erreur === null ? [] : [{ cle: 'erreur', texte: a.illisibles(p.erreur), erreur: true }]),
-		...(p.profils?.profils ?? []).filter((x) => x.lanceur === 'propre').map((x) => ({ cle: `propre-${x.nom}`, texte: a.propre(x.nom, t.lieux[x.lancement]), erreur: false })),
+		...(p.profils?.profils ?? []).filter((x) => archiviste && x.lanceur === 'propre').map((x) => ({ cle: `propre-${x.nom}`, texte: a.propre(x.nom, t.lieux[x.lancement]), erreur: false })),
 		...(p.profils?.avertissements ?? []).map((x, i) => ({ cle: `avert-${i}`, texte: a.avertissement(x.nom, x.motif), erreur: false })),
 		...(p.profils?.ignores ?? []).map((x, i) => ({ cle: `ignore-${i}`, texte: a.ignore(x.nom, x.motif), erreur: false })),
 	];

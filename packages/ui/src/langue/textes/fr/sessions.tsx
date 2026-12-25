@@ -36,7 +36,7 @@ export const sessions = {
 	actionImpossible: 'Action impossible.',
 	vue: {
 		aucune: 'Aucune session en cours.',
-		aucuneAide: '« + Nouvelle session » en lance une dans un dossier.',
+		aucuneAide: (bouton: string) => `« ${bouton} » en lance une dans un dossier.`,
 		largeurDossier: 'Largeur du panneau Dossier',
 		largeurContexte: 'Largeur du panneau Contexte',
 		tourneAilleurs: 'La session tourne ailleurs, ou les terminaux sont indisponibles.',
@@ -56,6 +56,8 @@ export const sessions = {
 		dossier: 'Dossier',
 		contexte: 'Contexte',
 		nouvelle: '+ Nouvelle session',
+		dossiers: 'Dossiers',
+		nouvelleCourt: '+ Session',
 	},
 	agentsEnCours: {
 		liste: 'Agents en cours',
@@ -173,6 +175,25 @@ export const sessions = {
 	} satisfies Record<RaisonCarte, string>,
 	/** « liée à Avoirs » : la raison et la fiche d'où elle vient. */
 	raisonDepuis: (raison: string, titre: string): string => `${raison} à ${titre}`,
+	contexteSimple: {
+		remplissage: (pourcent: number): string => `Conversation remplie à ${pourcent} %`,
+		suggestions: 'Suggestions',
+		lue: 'lue par la session',
+		annuler: 'Annuler',
+		annulerInjection: (titre: string): string => `Ne plus injecter ${titre}`,
+		ecarterTitre: 'Écarter de cette session',
+		coupure: 'Mnemo n’injecte plus de fiche de lui-même dans cette session : trop de fiches écartées récemment.',
+		sansReprise: (raison: string): string => `Reprise et bilan impossibles pour l’instant : ${raison}.`,
+	},
+	injecterDans: {
+		bouton: 'Injecter dans une session',
+		aucune: 'Aucune session en cours',
+		aide: 'La fiche entière, au prochain message de la session',
+		dejaInjectee: 'déjà injectée',
+		enAttente: 'injectée au prochain message',
+		faite: (session: string): string => `Injectée au prochain message de « ${session} ».`,
+		voir: 'Voir la session',
+	},
 	classement: {
 		titre: 'Injecté dans la session',
 		aucune: 'Aucune fiche pour l’instant.',

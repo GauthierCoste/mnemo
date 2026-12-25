@@ -8,6 +8,7 @@ import type { ProfilDetailVue, ProfilEditableVue } from '@mnemo/contrat';
 import { useId, type ReactNode } from 'react';
 import { useTextes } from '../../../langue/langue.tsx';
 import { LogoMoteur } from '../../../moteurs/logos.tsx';
+import { useAffichage } from '../../../version/version.tsx';
 import { HOOKS_PROFIL, capacitesActives } from '../../../profils/hooks.ts';
 import { compterEquipement } from '../../../reglages/equipement.ts';
 import { AvatarProfil } from '../../commun/AvatarProfil.tsx';
@@ -16,6 +17,7 @@ import s from './Agents.module.css';
 export function Scene(p: { nom: string; role: string; editable: ProfilEditableVue; detail: ProfilDetailVue; surLancement(l: ProfilEditableVue['lancement']): void }): ReactNode {
 	const e = p.editable;
 	const t = useTextes().agents.scene;
+	const { equipementAvance } = useAffichage();
 	const depart = e.lancement === 'memoire' ? t.departMemoire : t.departProjet;
 	const id = useId();
 	const { skills, plugins } = compterEquipement(e, p.detail);
@@ -23,8 +25,8 @@ export function Scene(p: { nom: string; role: string; editable: ProfilEditableVu
 	const disponibles = propres.size + p.detail.skillsMemoireDisponibles.filter((x) => !propres.has(x.nom)).length;
 	const stats: { nom: string; valeur: number; sur: number }[] = [
 		{ nom: t.skills, valeur: skills, sur: disponibles },
-		...(e.moteur === 'claude-code' ? [{ nom: t.plugins, valeur: plugins, sur: p.detail.pluginsInstalles.length }] : []),
-		{ nom: t.capacites, valeur: capacitesActives(e.hooks), sur: HOOKS_PROFIL.length },
+		...(equipementAvance && e.moteur === 'claude-code' ? [{ nom: t.plugins, valeur: plugins, sur: p.detail.pluginsInstalles.length }] : []),
+		...(equipementAvance ? [{ nom: t.capacites, valeur: capacitesActives(e.hooks), sur: HOOKS_PROFIL.length }] : []),
 	];
 	const memoire = e.lancement === 'memoire';
 	return (

@@ -8,6 +8,9 @@ import { nomDEtat, type Noeud } from '../../../graphe/donnees.ts';
 import { useTextes } from '../../../langue/langue.tsx';
 import { Bouton } from '../../commun/Bouton.tsx';
 import { DePlus, useToutPour } from '../../commun/DePlus.tsx';
+import { useAffichage } from '../../../version/version.tsx';
+import { cx } from '../../commun/classes.ts';
+import { InjecterDansSession } from '../../sessions/InjecterDansSession.tsx';
 import s from './CarteNoeud.module.css';
 import { Pastille } from './Pastille.tsx';
 
@@ -45,6 +48,7 @@ export function CarteNoeud(p: {
 	const textes = useTextes();
 	const t = textes.memoire.graphe.carte;
 	const tg = textes.memoire.graphe;
+	const { outilsDuGraphe } = useAffichage();
 	const { noeud } = p;
 	const liensVus = useToutPour(noeud);
 	const fiche = useFiche(noeud?.chemin && !noeud.fantome ? noeud.chemin : null, false);
@@ -70,11 +74,13 @@ export function CarteNoeud(p: {
 			{synthese && <p className={s.mu}>{synthese}</p>}
 			{etats.length > 0 && <p className={s.etats}>{etats.join(', ')}</p>}
 			<div className={s.outils}>
-				<select aria-label={t.voisinage} value={p.profondeur} onChange={(e) => p.surProfondeur(Number(e.target.value))}>
-					<option value={1}>{t.liensDirects}</option>
-					<option value={2}>{t.jusquA(2)}</option>
-					<option value={3}>{t.jusquA(3)}</option>
-				</select>
+				{outilsDuGraphe && (
+					<select aria-label={t.voisinage} value={p.profondeur} onChange={(e) => p.surProfondeur(Number(e.target.value))}>
+						<option value={1}>{t.liensDirects}</option>
+						<option value={2}>{t.jusquA(2)}</option>
+						<option value={3}>{t.jusquA(3)}</option>
+					</select>
+				)}
 				<Bouton petit onClick={p.surCentrer}>
 					{t.centrer}
 				</Bouton>
@@ -95,10 +101,11 @@ export function CarteNoeud(p: {
 				</div>
 			</div>
 			{!noeud.fantome && noeud.chemin && (
-				<div className={s.sec}>
+				<div className={cx(s.sec, s.gestes)}>
 					<Bouton genre="primaire" petit onClick={() => p.surOuvrir(noeud)}>
 						{t.ouvrir}
 					</Bouton>
+					<InjecterDansSession chemin={noeud.chemin} />
 				</div>
 			)}
 		</aside>

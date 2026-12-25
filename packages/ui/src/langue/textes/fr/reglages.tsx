@@ -71,6 +71,7 @@ export const reglages = {
 		},
 		systeme: { titre: 'Système', sous: 'Mnemo qui tourne ici, et sa tête.', service: 'Service', modeles: 'Modèles locaux', interface: 'Interface' },
 	},
+	simples: { sous: 'Chaque choix s’enregistre tout de suite.' },
 	disposition: {
 		'contexte.seuilInjection': 'Seuil d’injection',
 		'contexte.injectionsParMessage': 'Fiches injectées',
@@ -107,6 +108,8 @@ export const reglages = {
 		'memoire.poids_observe': 'Observé',
 		'memoire.poids_infere': 'Inféré',
 		'memoire.repetitions': 'Redites avant de proposer une consigne',
+		'archiviste.demander': 'Demander avant d’écrire',
+		'archiviste.demander.aide': 'les écritures sensibles attendent une validation',
 		'archiviste.typesAConfirmer': 'Types de fiche',
 		'service.navigateur': 'S’ouvre dans',
 		'service.navigateur.aide': 'au lancement de Mnemo',
@@ -165,6 +168,10 @@ export const reglages = {
 		'entrainement.seuilSures': {
 			libelle: 'Seuil d’« Accepter les sûres »',
 			explication: 'Confiance minimale de Claude, pour chaque fiche d’un message, pour valider le message sans relecture ; 0 % : toutes les propositions complètes.',
+		},
+		'archiviste.demander': {
+			libelle: 'Demander avant d’écrire',
+			explication: 'Les écritures sensibles des agents (information déduite, à enjeu, fusion, suppression) attendent une validation. Éteint : elles s’écrivent seules et s’annulent depuis « Appris ».',
 		},
 		'archiviste.typesAConfirmer': {
 			libelle: 'Types de fiche à confirmer',
@@ -231,7 +238,12 @@ export const reglages = {
 			explication: 'Langue de l’interface et de l’app de bureau ; « Langue du système » suit la langue du système. Le contenu de la mémoire n’est jamais traduit.',
 			// chaque langue écrite dans sa propre langue, quelle que soit la langue de l'interface
 			choix: { systeme: 'Langue du système', fr: 'Français', en: 'English' },
+		},		'interface.version': {
+			libelle: 'Version de l’interface',
+			explication: 'Version simplifiée (sessions, agents, mémoire) ou complète.',
+			choix: { a_choisir: 'À choisir', simplifiee: 'Simplifiée', complete: 'Complète' },
 		},
+
 		'memoire.seuilRappel': {
 			libelle: 'Seuil de rappel',
 			explication: 'Pertinence minimale d’un résultat de recherche pour qu’il soit rappelé aux sessions ; la confiance d’un fait ne pèse que sur son rang.',

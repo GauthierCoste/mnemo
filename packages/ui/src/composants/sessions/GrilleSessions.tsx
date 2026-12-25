@@ -12,6 +12,7 @@ import type { GroupeSessions } from '../../sessions/groupes.ts';
 import { CLASSE_GLISSEMENT } from '../../terminal/useTerminal.ts';
 import { cx } from '../commun/classes.ts';
 import { useTextes } from '../../langue/langue.tsx';
+import { useAffichage } from '../../version/version.tsx';
 import { useGestesSeparateur } from '../commun/gestes-separateur.ts';
 import { raccourciAlt } from '../../raccourcis.ts';
 import { AvatarSession } from './AvatarSession.tsx';
@@ -44,6 +45,7 @@ type Props = {
 
 export function GrilleSessions(p: Props): ReactNode {
 	const t = useTextes().sessions;
+	const { archiviste } = useAffichage();
 	const racine = useRef<HTMLDivElement>(null);
 	const [glisse, setGlisse] = useState(false);
 
@@ -160,7 +162,7 @@ export function GrilleSessions(p: Props): ReactNode {
 				<span>{nombre > 1 ? t.grille.aidePlusieurs(raccourciAlt('1'), raccourciAlt(String(Math.min(nombre, 9)))) : t.grille.aideUne(raccourciAlt('1'))}</span>
 				<span>{t.grille.aideEchap}</span>
 				<span>{t.grille.aideDoubleClic}</span>
-				<span>{t.grille.aideArchiviste(raccourciAlt('A'))}</span>
+				{archiviste && <span>{t.grille.aideArchiviste(raccourciAlt('A'))}</span>}
 			</div>
 		</div>
 	);

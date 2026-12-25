@@ -11,9 +11,9 @@ import { TEXTES, type Textes } from '../langue/textes.ts';
 /**
  * Forme d'un champ : `curseur` (libellé, valeur à droite, phrase d'effet), `barre` (compacte, sur une ligne), `nombre`,
  * `choix` (liste déroulante), `interrupteur` (oui ou non), `interrupteurs` (un par choix ; `inverse` : allumé = choix absent de
- * la valeur), `puces`, `couleur`.
+ * la valeur), `puces`, `couleur`, `version` (enregistrée au clic, voir `InterrupteurVersion`).
  */
-export type FormeChamp = 'curseur' | 'barre' | 'nombre' | 'choix' | 'interrupteur' | 'interrupteurs' | 'puces' | 'couleur';
+export type FormeChamp = 'curseur' | 'barre' | 'nombre' | 'choix' | 'interrupteur' | 'interrupteurs' | 'puces' | 'couleur' | 'version';
 
 export type ChampDispose = {
 	cle: string;
@@ -118,7 +118,7 @@ export function cartesReglages(t: Textes): { memoire: readonly CarteDisposee[]; 
 					{ cle: 'memoire.repetitions', libelle: d['memoire.repetitions'], forme: 'curseur', format: (n) => `${n}×` },
 				],
 			},
-			{ titre: k.confiance.archiviste, champs: [{ cle: 'archiviste.typesAConfirmer', libelle: d['archiviste.typesAConfirmer'], forme: 'interrupteurs', inverse: true }] },
+			{ titre: k.confiance.archiviste, champs: [{ cle: 'archiviste.demander', libelle: d['archiviste.demander'], aide: d['archiviste.demander.aide'], forme: 'interrupteur' }, { cle: 'archiviste.typesAConfirmer', libelle: d['archiviste.typesAConfirmer'], forme: 'interrupteurs', inverse: true }] },
 		],
 	};
 	const systeme: CarteDisposee = {
@@ -140,6 +140,7 @@ export function cartesReglages(t: Textes): { memoire: readonly CarteDisposee[]; 
 				champs: [
 					{ cle: 'interface.accent', libelle: d['interface.accent'], forme: 'couleur' },
 					{ cle: 'interface.langue', libelle: d['interface.langue'], forme: 'choix' },
+					{ cle: 'interface.version', libelle: t.coquille.version.complete, forme: 'version' },
 				],
 			},
 		],

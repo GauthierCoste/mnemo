@@ -7,7 +7,7 @@ import type { BilanAmorceVue, DocumentVue, DonneesGraphe, FicheGraphe, FicheVue,
 import { Application } from '../../src/composants/Application.tsx';
 import { dossiersFaux } from '../aides/dossiers-faux.ts';
 import { stockage } from '../aides/stockage.ts';
-import { creerFauxClient, demandeTout } from '../aides/faux-client.tsx';
+import { creerFauxClient, demandeTout, rendreApplication } from '../aides/faux-client.tsx';
 
 // Le graphe (three.js) n'est pas le sujet ici.
 vi.mock('../../src/composants/memoire/graphe/Graphe3D.tsx', () => ({ Graphe3D: () => <p>graphe simulé</p> }));
@@ -114,7 +114,7 @@ const VUE_MARC: FicheVue = {
 	projet: null,
 };
 
-function monter(o: { stocks?: () => FicheVue; stocksTout?: () => FicheVue; brut?: (corps: unknown) => unknown; deplacer?: (corps: unknown) => unknown; amorce?: () => unknown; onglet?: 'fichiers' | 'archiviste'; plus?: Record<string, unknown> } = {}) {
+async function monter(o: { stocks?: () => FicheVue; stocksTout?: () => FicheVue; brut?: (corps: unknown) => unknown; deplacer?: (corps: unknown) => unknown; amorce?: () => unknown; onglet?: 'fichiers' | 'archiviste'; plus?: Record<string, unknown> } = {}) {
 	const faux = creerFauxClient({
 		'/api/sessions/s1': { session: SESSION_S1 },
 		'/api/historique': { sessions: [] },
@@ -131,13 +131,21 @@ function monter(o: { stocks?: () => FicheVue; stocksTout?: () => FicheVue; brut?
 		'/api/memoire/documents': { documents: DOCUMENTS, aTraiter: DOCUMENTS.filter((d) => d.aTraiter), totalDocuments: DOCUMENTS.length, totalATraiter: DOCUMENTS.filter((d) => d.aTraiter).length },
 		'/api/dossiers': dossiersFaux([{ chemin: 'erp-saas', git: true, marque: true }]),
 	});
-	render(<Application client={faux.client} depart={{ vue: 'memoire', ongletMemoire: o.onglet ?? 'fichiers' }} />);
+	await rendreApplication(<Application client={faux.client} depart={{ vue: 'memoire', ongletMemoire: o.onglet ?? 'fichiers' }} />);
 	return faux;
 }
 
-async function ouvrirStocks() {
+/** Arbre chargé, tous ses dossiers ouverts. */
+async function arbreDeplie() {
 	const arbre = await screen.findByRole('navigation', { name: 'Fiches' });
-	fireEvent.click(await within(arbre).findByRole('button', { name: 'Module stocks' }));
+	await within(arbre).findAllByRole('treeitem');
+	fireEvent.click(screen.getByRole('button', { name: 'Tout déplier' }));
+	return arbre;
+}
+
+async function ouvrirStocks() {
+	const arbre = await arbreDeplie();
+	fireEvent.click(await within(arbre).findByRole('treeitem', { name: 'Module stocks' }));
 	return screen.findByRole('heading', { level: 1, name: 'Module stocks' });
 }
 
@@ -168,7 +176,7 @@ describe('Mémoire › Fichiers : panneaux redimensionnables', () => {
 
 	it('arbre : 260 px par défaut ; → élargit, gardée ; Début : minimum ; double-clic revient au défaut', async () => {
 		const valeurs = stockage();
-		monter();
+		await monter();
 		await screen.findByRole('navigation', { name: 'Fiches' });
 		expect(colonne('Largeur du panneau Arbre', '--l-arbre')).toBe('260px');
 		await act(async () => fireEvent.keyDown(poignee('Largeur du panneau Arbre'), { key: 'ArrowRight' }));
@@ -183,7 +191,7 @@ describe('Mémoire › Fichiers : panneaux redimensionnables', () => {
 
 	it('liens : poignée à gauche du panneau (← élargit), la même sans fiche ouverte puis avec une fiche ouverte', async () => {
 		const valeurs = stockage();
-		monter();
+		await monter();
 		await screen.findByRole('navigation', { name: 'Fiches' });
 		expect(colonne('Largeur du panneau Liens', '--l-liens')).toBe('280px');
 		await ouvrirStocks();
@@ -195,14 +203,14 @@ describe('Mémoire › Fichiers : panneaux redimensionnables', () => {
 
 	it('largeur gardée relue au montage, bornée à 40 % de la fenêtre', async () => {
 		stockage().set('mnemo.memoire.largeurArbre', '99999');
-		monter();
+		await monter();
 		await screen.findByRole('navigation', { name: 'Fiches' });
 		expect(colonne('Largeur du panneau Arbre', '--l-arbre')).toBe(`${Math.floor(window.innerWidth * 0.4)}px`);
 	});
 
 	it('sans stockage du navigateur : largeur par défaut, et la poignée règle quand même la largeur', async () => {
 		vi.stubGlobal('localStorage', undefined);
-		monter();
+		await monter();
 		await screen.findByRole('navigation', { name: 'Fiches' });
 		await act(async () => fireEvent.keyDown(poignee('Largeur du panneau Arbre'), { key: 'ArrowRight' }));
 		expect(colonne('Largeur du panneau Arbre', '--l-arbre')).toBe('280px');
@@ -211,27 +219,27 @@ describe('Mémoire › Fichiers : panneaux redimensionnables', () => {
 
 describe('Mémoire › Fichiers', () => {
 	it('barre : statistiques « n fiches | n informations | n liens »', async () => {
-		monter();
+		await monter();
 		expect(await screen.findByText('3 fiches | 3 informations | 2 liens')).toBeTruthy();
 	});
 
 	it('arbre : dossiers repliables, filtre, fiche courante en `.on`', async () => {
-		monter();
-		const arbre = await screen.findByRole('navigation', { name: 'Fiches' });
-		await within(arbre).findByRole('button', { name: 'Module stocks' });
-		fireEvent.click(within(arbre).getByRole('button', { name: 'erp-saas' }));
-		expect(within(arbre).queryByRole('button', { name: 'Module stocks' })).toBeNull();
-		fireEvent.click(within(arbre).getByRole('button', { name: 'erp-saas' }));
+		await monter();
+		const arbre = await arbreDeplie();
+		await within(arbre).findByRole('treeitem', { name: 'Module stocks' });
+		fireEvent.click(within(arbre).getByRole('treeitem', { name: 'erp-saas' }));
+		expect(within(arbre).queryByRole('treeitem', { name: 'Module stocks' })).toBeNull();
+		fireEvent.click(within(arbre).getByRole('treeitem', { name: 'erp-saas' }));
 		fireEvent.change(screen.getByPlaceholderText('Filtrer les fichiers'), { target: { value: 'lefevre' } });
-		expect(within(arbre).queryByRole('button', { name: 'Module stocks' })).toBeNull();
-		expect(within(arbre).getByRole('button', { name: 'Marc Lefèvre' })).toBeTruthy();
+		expect(within(arbre).queryByRole('treeitem', { name: 'Module stocks' })).toBeNull();
+		expect(within(arbre).getByRole('treeitem', { name: 'Marc Lefèvre' })).toBeTruthy();
 		fireEvent.change(screen.getByPlaceholderText('Filtrer les fichiers'), { target: { value: '' } });
 		await ouvrirStocks();
-		expect(within(arbre).getByRole('button', { name: 'Module stocks' }).className.split(' ')).toContain('on');
+		expect(within(arbre).getByRole('treeitem', { name: 'Module stocks' }).className.split(' ')).toContain('on');
 	});
 
 	it('fiche : fil d’Ariane, titre, propriétés, corps rendu, liens et sessions', async () => {
-		monter();
+		await monter();
 		await ouvrirStocks();
 		expect(screen.getByText('projets / erp-saas / Module stocks.md')).toBeTruthy();
 		const props = document.querySelector('dl[aria-label="Propriétés"]')!;
@@ -245,7 +253,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('fiche lue hors de sa forme : ses avertissements sont listés ; aucun bloc sans avertissement', async () => {
 		const avertissement = 'une ligne de « Informations » hors de la forme attendue (« - Tarif | 650 € ») : indexée comme texte';
-		monter({ stocks: () => vueStocks({ avertissements: [avertissement] }) });
+		await monter({ stocks: () => vueStocks({ avertissements: [avertissement] }) });
 		await ouvrirStocks();
 		const bloc = screen.getByRole('note', { name: 'À vérifier dans cette fiche' });
 		expect(within(bloc).getByRole('listitem').textContent).toBe(avertissement);
@@ -253,7 +261,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('fiche que Mnemo ne suggère plus jamais : dit en tête, « Rétablir » la rétablit et l’avis disparaît', async () => {
 		let toujours = [{ chemin: STOCKS, titre: 'Module stocks', horodatageMs: new Date(2026, 10, 25, 10).getTime() }];
-		const faux = monter({
+		const faux = await monter({
 			plus: {
 				'/api/ecartees-toujours': () => ({ ecarteesToujours: toujours }),
 				'DELETE /api/ecartees-toujours': () => {
@@ -271,7 +279,7 @@ describe('Mémoire › Fichiers', () => {
 	});
 
 	it('fiche bien lue : pas de bloc « À vérifier »', async () => {
-		monter();
+		await monter();
 		await ouvrirStocks();
 		expect(screen.queryByRole('note', { name: 'À vérifier dans cette fiche' })).toBeNull();
 	});
@@ -279,7 +287,7 @@ describe('Mémoire › Fichiers', () => {
 	it('sessions de la fiche coupées : « N de plus » ; « Tout voir » demande toutes les sessions, la fiche reste lue', async () => {
 		const sessions = Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, objectif: `Session ${i}`, etat: 'terminee' as const, horodatageMs: i }));
 		const toutes = [...sessions, ...Array.from({ length: 5 }, (_, i) => ({ id: `t${i}`, objectif: `Ancienne ${i}`, etat: 'terminee' as const, horodatageMs: 100 + i }))];
-		const faux = monter({ stocks: () => vueStocks({ sessions, sessionsTotal: 25 }), stocksTout: () => vueStocks({ sessions: toutes, sessionsTotal: 25 }) });
+		const faux = await monter({ stocks: () => vueStocks({ sessions, sessionsTotal: 25 }), stocksTout: () => vueStocks({ sessions: toutes, sessionsTotal: 25 }) });
 		await ouvrirStocks();
 		const liens = screen.getByRole('complementary', { name: 'Liens de la fiche' });
 		expect(within(liens).getByText('Sessions qui l\'ont utilisée (25)')).toBeTruthy();
@@ -292,7 +300,7 @@ describe('Mémoire › Fichiers', () => {
 	});
 
 	it('clic sur un lien du corps ouvre la fiche ; lien absent → toast', async () => {
-		monter();
+		await monter();
 		await ouvrirStocks();
 		const corps = screen.getByRole('article');
 		fireEvent.click(within(corps).getByRole('button', { name: 'Inventaire' }));
@@ -302,7 +310,7 @@ describe('Mémoire › Fichiers', () => {
 	});
 
 	it('liens : clic sur un lien entrant ouvre la fiche ; « Aucun. » / « Aucune. » ; session → vue Sessions', async () => {
-		monter();
+		await monter();
 		await ouvrirStocks();
 		const liens = () => screen.getByRole('complementary', { name: 'Liens de la fiche' });
 		fireEvent.click(within(liens()).getAllByRole('button', { name: 'Marc Lefèvre' })[0]!);
@@ -316,7 +324,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('session terminée demandée depuis la fiche : vue Sessions, tiroir des terminées ouvert sur sa ligne', async () => {
 		const terminee: SessionTermineeVue = { ...SESSION_S1, id: 'sT', objectif: 'Migration des stocks', etat: 'terminee', episode: null };
-		monter({
+		await monter({
 			stocks: () => vueStocks({ sessions: [{ id: 'sT', objectif: 'Migration des stocks', etat: 'terminee', horodatageMs: 1 }] }),
 			plus: { '/api/sessions/sT': { session: terminee }, '/api/historique': { sessions: [terminee] } },
 		});
@@ -330,7 +338,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('session terminée absente de l’historique, même relu : le tiroir des terminées le dit', async () => {
 		const terminee: SessionTermineeVue = { ...SESSION_S1, id: 'sT', objectif: 'Migration des stocks', etat: 'terminee', episode: null };
-		monter({
+		await monter({
 			stocks: () => vueStocks({ sessions: [{ id: 'sT', objectif: 'Migration des stocks', etat: 'terminee', horodatageMs: 1 }] }),
 			plus: { '/api/sessions/sT': { session: terminee }, '/api/historique': { sessions: [] } },
 		});
@@ -343,7 +351,7 @@ describe('Mémoire › Fichiers', () => {
 	it('session terminée absente de l’historique : pendant la relecture, aucun message « introuvable », même un instant', async () => {
 		const terminee: SessionTermineeVue = { ...SESSION_S1, id: 'sT', objectif: 'Migration des stocks', etat: 'terminee', episode: null };
 		let lectures = 0;
-		monter({
+		await monter({
 			stocks: () => vueStocks({ sessions: [{ id: 'sT', objectif: 'Migration des stocks', etat: 'terminee', horodatageMs: 1 }] }),
 			plus: { '/api/sessions/sT': { session: terminee }, '/api/historique': () => (lectures++ === 0 ? { sessions: [] } : new Promise(() => {})) },
 		});
@@ -362,7 +370,7 @@ describe('Mémoire › Fichiers', () => {
 	});
 
 	it('session introuvable : le motif du service en toast, la vue ne change pas', async () => {
-		monter({
+		await monter({
 			stocks: () => vueStocks({ sessions: [{ id: 'sX', objectif: 'Retirée', etat: 'terminee', horodatageMs: 1 }] }),
 			plus: {
 				'/api/sessions/sX': () => {
@@ -377,7 +385,7 @@ describe('Mémoire › Fichiers', () => {
 	});
 
 	it('« Voir dans le graphe » passe à l’onglet Graph 3D', async () => {
-		monter();
+		await monter();
 		await ouvrirStocks();
 		fireEvent.click(screen.getByRole('button', { name: 'Voir dans le graphe' }));
 		expect(screen.getByRole('tab', { name: 'Graph 3D' }).getAttribute('aria-selected')).toBe('true');
@@ -386,7 +394,7 @@ describe('Mémoire › Fichiers', () => {
 	it('« Déplacer » : dossier saisi → `deplacer` { id, dossier }, puis la fiche au chemin rendu par le service', async () => {
 		// le service rend le nouveau chemin : l'interface l'ouvre tel quel, sans le recalculer
 		const deplacer = vi.fn(() => ({ statut: 'ecrit', fiche: 'archives/Module stocks (2).md', aConfirmer: false, commit: 'c1' }));
-		const faux = monter({ deplacer });
+		const faux = await monter({ deplacer });
 		await ouvrirStocks();
 		fireEvent.click(screen.getByRole('button', { name: 'Déplacer' }));
 		fireEvent.change(screen.getByRole('textbox', { name: 'Dossier d’arrivée' }), { target: { value: 'archives/' } });
@@ -397,7 +405,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('édition : la zone reçoit le brut ; « Enregistrer » → `brut` avec l’empreinte lue', async () => {
 		const brut = vi.fn(() => ({ statut: 'ok' }));
-		monter({ brut });
+		await monter({ brut });
 		await ouvrirStocks();
 		fireEvent.click(screen.getByRole('switch', { name: 'Édition' }));
 		expect(zone().value).toBe(BRUT_STOCKS);
@@ -409,7 +417,7 @@ describe('Mémoire › Fichiers', () => {
 	});
 
 	it('enregistrée avec un avertissement (index en panne) : le toast dit l’enregistrement et l’avertissement', async () => {
-		monter({ brut: () => ({ statut: 'ecrit', fiche: STOCKS, aConfirmer: false, commit: 'abc', avertissements: ['index en panne'] }) });
+		await monter({ brut: () => ({ statut: 'ecrit', fiche: STOCKS, aConfirmer: false, commit: 'abc', avertissements: ['index en panne'] }) });
 		await ouvrirStocks();
 		fireEvent.click(screen.getByRole('switch', { name: 'Édition' }));
 		fireEvent.change(zone(), { target: { value: `${BRUT_STOCKS}- ajout\n` } });
@@ -420,7 +428,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('409 : avis « La fiche a changé depuis l’ouverture », texte gardé ; « Recharger » reprend la fiche du disque', async () => {
 		let courante = vueStocks();
-		monter({
+		await monter({
 			stocks: () => courante,
 			brut: () => {
 				throw new ErreurApi("La fiche a changé depuis l'ouverture.", 409);
@@ -440,7 +448,7 @@ describe('Mémoire › Fichiers', () => {
 	});
 
 	it('400 : le motif du refus est affiché, le texte reste', async () => {
-		monter({
+		await monter({
 			brut: () => {
 				throw new ErreurApi('Le type de la fiche ne se change pas.', 400);
 			},
@@ -455,7 +463,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('message `memoire` hors édition : la fiche est rechargée', async () => {
 		let courante = vueStocks();
-		const faux = monter({ stocks: () => courante });
+		const faux = await monter({ stocks: () => courante });
 		await ouvrirStocks();
 		courante = vueStocks({ corps: '# Module stocks\n\nNouvelle synthèse.\n', empreinte: 'e2' });
 		act(() => faux.connexion.emettre({ type: 'memoire', modifieeMs: 2 }));
@@ -464,7 +472,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('message `memoire` pendant l’édition : zone intacte, avis « La fiche a changé sur le disque » si l’empreinte a changé', async () => {
 		let courante = vueStocks();
-		const faux = monter({ stocks: () => courante });
+		const faux = await monter({ stocks: () => courante });
 		await ouvrirStocks();
 		fireEvent.click(screen.getByRole('switch', { name: 'Édition' }));
 		fireEvent.change(zone(), { target: { value: 'mon texte' } });
@@ -489,18 +497,18 @@ describe('Mémoire › Fichiers', () => {
 			'/api/fil': { commits: [], aConfirmer: [], montees: [], modifications: [] },
 			'/api/memoire/graphe': { ...GRAPHE, fiches, liens: [] },
 		});
-		render(<Application client={faux.client} depart={{ vue: 'memoire', ongletMemoire: 'fichiers' }} />);
-		const arbre = await screen.findByRole('navigation', { name: 'Fiches' });
-		await within(arbre).findByRole('button', { name: 'P000' });
-		expect(within(arbre).getAllByRole('button')).toHaveLength(400);
+		await rendreApplication(<Application client={faux.client} depart={{ vue: 'memoire', ongletMemoire: 'fichiers' }} />);
+		const arbre = await arbreDeplie();
+		await within(arbre).findByRole('treeitem', { name: 'P000' });
+		expect(within(arbre).getAllByRole('treeitem')).toHaveLength(400);
 		expect(within(arbre).getByText('201 lignes de plus : filtrer, ou replier des dossiers.')).toBeTruthy();
 		fireEvent.change(screen.getByPlaceholderText('Filtrer les fichiers'), { target: { value: 'P59' } });
-		expect(within(arbre).getAllByRole('button').map((b) => b.querySelector('bdi')?.textContent)).toEqual(['personnes', ...Array.from({ length: 10 }, (_, i) => `P59${i}`)]);
+		expect(within(arbre).getAllByRole('treeitem').map((b) => b.querySelector('bdi')?.textContent)).toEqual(['personnes', ...Array.from({ length: 10 }, (_, i) => `P59${i}`)]);
 	});
 
 	describe('modifications non enregistrées', () => {
 		async function editerStocks() {
-			const faux = monter();
+			const faux = await monter();
 			await ouvrirStocks();
 			fireEvent.click(screen.getByRole('switch', { name: 'Édition' }));
 			fireEvent.change(zone(), { target: { value: 'mon texte' } });
@@ -511,12 +519,12 @@ describe('Mémoire › Fichiers', () => {
 		it('quitter par l’arbre → avis ; « Rester » garde le texte ; « Abandonner » ouvre l’autre fiche', async () => {
 			await editerStocks();
 			const arbre = screen.getByRole('navigation', { name: 'Fiches' });
-			fireEvent.click(within(arbre).getByRole('button', { name: 'Marc Lefèvre' }));
+			fireEvent.click(within(arbre).getByRole('treeitem', { name: 'Marc Lefèvre' }));
 			fireEvent.click(within(avis()).getByRole('button', { name: 'Rester' }));
 			expect(screen.queryByRole('alertdialog')).toBeNull();
 			expect(zone().value).toBe('mon texte');
 			expect(screen.getByRole('heading', { level: 1, name: 'Module stocks' })).toBeTruthy();
-			fireEvent.click(within(arbre).getByRole('button', { name: 'Marc Lefèvre' }));
+			fireEvent.click(within(arbre).getByRole('treeitem', { name: 'Marc Lefèvre' }));
 			fireEvent.click(within(avis()).getByRole('button', { name: 'Abandonner les modifications' }));
 			expect(await screen.findByRole('heading', { level: 1, name: 'Marc Lefèvre' })).toBeTruthy();
 		});
@@ -541,7 +549,7 @@ describe('Mémoire › Fichiers', () => {
 
 		it('« Enregistrer » depuis l’avis : `brut` puis l’autre fiche', async () => {
 			const faux = await editerStocks();
-			fireEvent.click(within(screen.getByRole('navigation', { name: 'Fiches' })).getByRole('button', { name: 'Marc Lefèvre' }));
+			fireEvent.click(within(screen.getByRole('navigation', { name: 'Fiches' })).getByRole('treeitem', { name: 'Marc Lefèvre' }));
 			fireEvent.click(within(avis()).getByRole('button', { name: 'Enregistrer' }));
 			expect(await screen.findByRole('heading', { level: 1, name: 'Marc Lefèvre' })).toBeTruthy();
 			expect(faux.api.envoyer).toHaveBeenCalledWith('/api/memoire/brut', { chemin: STOCKS, texte: 'mon texte', empreinte: 'e1' });
@@ -555,7 +563,7 @@ describe('Mémoire › Fichiers', () => {
 		});
 
 		it('édition sans modification : on quitte sans avis ; `beforeunload` retenu seulement si modifié', async () => {
-			monter();
+			await monter();
 			await ouvrirStocks();
 			fireEvent.click(screen.getByRole('switch', { name: 'Édition' }));
 			const libre = new Event('beforeunload', { cancelable: true });
@@ -566,14 +574,14 @@ describe('Mémoire › Fichiers', () => {
 			window.dispatchEvent(retenu);
 			expect(retenu.defaultPrevented).toBe(true);
 			fireEvent.change(zone(), { target: { value: BRUT_STOCKS } });
-			fireEvent.click(within(screen.getByRole('navigation', { name: 'Fiches' })).getByRole('button', { name: 'Marc Lefèvre' }));
+			fireEvent.click(within(screen.getByRole('navigation', { name: 'Fiches' })).getByRole('treeitem', { name: 'Marc Lefèvre' }));
 			expect(await screen.findByRole('heading', { level: 1, name: 'Marc Lefèvre' })).toBeTruthy();
 		});
 	});
 
 	it('zone en lecture seule pendant l’enregistrement', async () => {
 		let finir: (v: unknown) => void = () => {};
-		monter({ brut: () => new Promise((r) => (finir = r)) });
+		await monter({ brut: () => new Promise((r) => (finir = r)) });
 		await ouvrirStocks();
 		fireEvent.click(screen.getByRole('switch', { name: 'Édition' }));
 		fireEvent.change(zone(), { target: { value: 'x' } });
@@ -584,7 +592,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('fiche disparue (relecture en erreur) : avis « Cette fiche n’existe plus à cet endroit », texte gardé, enregistrement bloqué', async () => {
 		let disparue = false;
-		const faux = monter({
+		const faux = await monter({
 			stocks: () => {
 				if (disparue) throw new ErreurApi('Fiche introuvable.', 404);
 				return vueStocks();
@@ -602,7 +610,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('relecture en erreur autre que 404 (service injoignable) : pas d’avis « n’existe plus », texte gardé', async () => {
 		let panne = false;
-		const faux = monter({
+		const faux = await monter({
 			stocks: () => {
 				if (panne) throw new ErreurApi('Service injoignable.', 0);
 				return vueStocks();
@@ -621,7 +629,7 @@ describe('Mémoire › Fichiers', () => {
 
 	it('refus 400 puis fiche changée sur le disque : les deux avis', async () => {
 		let courante = vueStocks();
-		const faux = monter({
+		const faux = await monter({
 			stocks: () => courante,
 			brut: () => {
 				throw new ErreurApi('Le type de la fiche ne se change pas.', 400);
@@ -647,9 +655,9 @@ describe('Mémoire › Fichiers', () => {
 			'/api/fil': { commits: [], aConfirmer: [], montees: [], modifications: [] },
 			'/api/memoire/graphe': { ...GRAPHE, fiches: [ficheGraphe('d\u202Eir/ab\u202Ecd.md', 0)], liens: [] },
 		});
-		render(<Application client={faux.client} depart={{ vue: 'memoire', ongletMemoire: 'fichiers' }} />);
-		const arbre = await screen.findByRole('navigation', { name: 'Fiches' });
-		await within(arbre).findByRole('button', { name: 'ab\u202Ecd' });
+		await rendreApplication(<Application client={faux.client} depart={{ vue: 'memoire', ongletMemoire: 'fichiers' }} />);
+		const arbre = await arbreDeplie();
+		await within(arbre).findByRole('treeitem', { name: 'ab\u202Ecd' });
 		expect([...arbre.querySelectorAll('bdi')].map((b) => b.textContent)).toEqual(['d\u202Eir', 'ab\u202Ecd']);
 	});
 
@@ -661,12 +669,12 @@ describe('Mémoire › Fichiers', () => {
 			'/api/memoire/graphe': GRAPHE,
 			'/api/memoire/fiche': (p: Record<string, string> | undefined) => (p?.['chemin'] === MARC ? VUE_MARC : vueStocks()),
 		});
-		render(<Application client={faux.client} depart={{ vue: 'memoire', ongletMemoire: 'fichiers', fiche: STOCKS, edition: true }} />);
+		await rendreApplication(<Application client={faux.client} depart={{ vue: 'memoire', ongletMemoire: 'fichiers', fiche: STOCKS, edition: true }} />);
 		await waitFor(() => expect(zone().value).toBe(BRUT_STOCKS));
-		const arbre = screen.getByRole('navigation', { name: 'Fiches' });
-		fireEvent.click(await within(arbre).findByRole('button', { name: 'Marc Lefèvre' }));
+		const arbre = await arbreDeplie();
+		fireEvent.click(await within(arbre).findByRole('treeitem', { name: 'Marc Lefèvre' }));
 		await screen.findByRole('heading', { level: 1, name: 'Marc Lefèvre' });
-		fireEvent.click(within(arbre).getByRole('button', { name: 'Module stocks' }));
+		fireEvent.click(within(arbre).getByRole('treeitem', { name: 'Module stocks' }));
 		await screen.findByRole('heading', { level: 1, name: 'Module stocks' });
 		expect(screen.queryByRole('textbox', { name: 'Markdown de la fiche' })).toBeNull();
 	});
@@ -678,18 +686,18 @@ describe('Mémoire › Fichiers : localiser, tout replier, tout déplier', () =>
 	it('« Localiser la fiche ouverte » : désactivé sans fiche ; déplie ses dossiers, efface un filtre qui la masque, la sélectionne et l’amène en vue', async () => {
 		const defiler = vi.fn();
 		HTMLElement.prototype.scrollIntoView = defiler;
-		monter();
+		await monter();
 		const localiser = await screen.findByRole('button', { name: 'Localiser la fiche ouverte' });
 		expect((localiser as HTMLButtonElement).disabled).toBe(true);
 		await ouvrirStocks();
 		expect((localiser as HTMLButtonElement).disabled).toBe(false);
-		fireEvent.click(within(arbre()).getByRole('button', { name: 'erp-saas' }));
-		fireEvent.click(within(arbre()).getByRole('button', { name: 'projets' }));
+		fireEvent.click(within(arbre()).getByRole('treeitem', { name: 'erp-saas' }));
+		fireEvent.click(within(arbre()).getByRole('treeitem', { name: 'projets' }));
 		fireEvent.change(screen.getByPlaceholderText('Filtrer les fichiers'), { target: { value: 'lefevre' } });
-		expect(within(arbre()).queryByRole('button', { name: 'Module stocks' })).toBeNull();
+		expect(within(arbre()).queryByRole('treeitem', { name: 'Module stocks' })).toBeNull();
 		defiler.mockClear();
 		await act(async () => fireEvent.click(localiser));
-		const fiche = within(arbre()).getByRole('button', { name: 'Module stocks' });
+		const fiche = within(arbre()).getByRole('treeitem', { name: 'Module stocks' });
 		expect((screen.getByPlaceholderText('Filtrer les fichiers') as HTMLInputElement).value).toBe('');
 		expect(fiche.getAttribute('aria-current')).toBe('page');
 		expect(document.activeElement).toBe(fiche);
@@ -706,71 +714,72 @@ describe('Mémoire › Fichiers : localiser, tout replier, tout déplier', () =>
 			'/api/memoire/graphe': { ...GRAPHE, fiches, liens: [] },
 			'/api/memoire/fiche': () => vueStocks({ chemin: 'personnes/P590.md', titre: 'P590' }),
 		});
-		render(<Application client={faux.client} depart={{ vue: 'memoire', ongletMemoire: 'fichiers' }} />);
+		await rendreApplication(<Application client={faux.client} depart={{ vue: 'memoire', ongletMemoire: 'fichiers' }} />);
 		const filtre = screen.getByPlaceholderText('Filtrer les fichiers');
 		fireEvent.change(filtre, { target: { value: 'P590' } });
-		fireEvent.click(await within(arbre()).findByRole('button', { name: 'P590' }));
+		fireEvent.click(await within(arbre()).findByRole('treeitem', { name: 'P590' }));
 		fireEvent.change(filtre, { target: { value: '' } });
-		expect(within(arbre()).queryByRole('button', { name: 'P590' })).toBeNull();
+		expect(within(arbre()).queryByRole('treeitem', { name: 'P590' })).toBeNull();
 		await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Localiser la fiche ouverte' })));
-		const fiche = within(arbre()).getByRole('button', { name: 'P590' });
+		const fiche = within(arbre()).getByRole('treeitem', { name: 'P590' });
 		expect(fiche.getAttribute('aria-current')).toBe('page');
 		expect(document.activeElement).toBe(fiche);
-		expect(within(arbre()).getAllByRole('button').length).toBeLessThanOrEqual(401);
+		expect(within(arbre()).getAllByRole('treeitem').length).toBeLessThanOrEqual(401);
 		// retour au début de l'arbre
 		fireEvent.click(within(arbre()).getByRole('button', { name: /Afficher le début/ }));
-		expect(within(arbre()).getByRole('button', { name: 'P000' })).toBeTruthy();
+		expect(within(arbre()).getByRole('treeitem', { name: 'P000' })).toBeTruthy();
 	});
 
 	it('⌥L localise quand la vue Mémoire est active ; ignoré ailleurs', async () => {
-		monter();
+		await monter();
 		await ouvrirStocks();
-		fireEvent.click(within(arbre()).getByRole('button', { name: 'projets' }));
-		expect(within(arbre()).queryByRole('button', { name: 'Module stocks' })).toBeNull();
+		fireEvent.click(within(arbre()).getByRole('treeitem', { name: 'projets' }));
+		expect(within(arbre()).queryByRole('treeitem', { name: 'Module stocks' })).toBeNull();
 		let suite = true;
 		await act(async () => void (suite = fireEvent.keyDown(document.body, { code: 'KeyL', key: '¬', altKey: true })));
 		expect(suite).toBe(false);
-		expect(within(arbre()).getByRole('button', { name: 'Module stocks' })).toBeTruthy();
+		expect(within(arbre()).getByRole('treeitem', { name: 'Module stocks' })).toBeTruthy();
 		// vue Sessions : ⌥L n'est pas pris
-		fireEvent.click(within(arbre()).getByRole('button', { name: 'projets' }));
+		fireEvent.click(within(arbre()).getByRole('treeitem', { name: 'projets' }));
 		await act(async () => fireEvent.click(within(screen.getByRole('navigation', { name: 'Vues' })).getByRole('button', { name: /Sessions/ })));
 		await act(async () => void (suite = fireEvent.keyDown(document.body, { code: 'KeyL', key: '¬', altKey: true })));
 		expect(suite).toBe(true);
 		const arbreMasque = screen.getByRole('navigation', { name: 'Fiches', hidden: true });
-		expect(within(arbreMasque).queryByRole('button', { name: 'Module stocks', hidden: true })).toBeNull();
-		expect(within(arbreMasque).getByRole('button', { name: 'projets', hidden: true }).getAttribute('aria-expanded')).toBe('false');
+		expect(within(arbreMasque).queryByRole('treeitem', { name: 'Module stocks', hidden: true })).toBeNull();
+		expect(within(arbreMasque).getByRole('treeitem', { name: 'projets', hidden: true }).getAttribute('aria-expanded')).toBe('false');
 	});
 
 	it('« Tout replier » / « Tout déplier » ; ⌘- et ⌘+ avec le focus dans l’arbre seulement', async () => {
-		monter();
-		await within(await screen.findByRole('navigation', { name: 'Fiches' })).findByRole('button', { name: 'Module stocks' });
+		await monter();
+		await arbreDeplie();
+		expect(within(arbre()).getByRole('treeitem', { name: 'Module stocks' })).toBeTruthy();
 		fireEvent.click(screen.getByRole('button', { name: 'Tout replier' }));
-		expect(within(arbre()).getAllByRole('button').map((b) => b.querySelector('bdi')?.textContent)).toEqual(['consignes', 'personnes', 'projets']);
+		expect(within(arbre()).getAllByRole('treeitem').map((b) => b.querySelector('bdi')?.textContent)).toEqual(['consignes', 'personnes', 'projets']);
 		// replié, un dossier dit combien de fiches il cache
-		expect(within(arbre()).getAllByRole('button').map((b) => b.querySelector('[title]')?.getAttribute('title'))).toEqual(['1 fiche', '1 fiche', '1 fiche']);
+		expect(within(arbre()).getAllByRole('treeitem').map((b) => b.querySelector('[title]')?.getAttribute('title'))).toEqual(['1 fiche', '1 fiche', '1 fiche']);
 		fireEvent.click(screen.getByRole('button', { name: 'Tout déplier' }));
-		expect(within(arbre()).getByRole('button', { name: 'Module stocks' })).toBeTruthy();
+		expect(within(arbre()).getByRole('treeitem', { name: 'Module stocks' })).toBeTruthy();
 		// hors de l'arbre : ⌘- laissé au navigateur (zoom), l'arbre ne bouge pas
 		expect(fireEvent.keyDown(document.body, { key: '-', code: 'Minus', metaKey: true })).toBe(true);
-		expect(within(arbre()).getByRole('button', { name: 'Module stocks' })).toBeTruthy();
-		const dossier = within(arbre()).getByRole('button', { name: 'projets' });
+		expect(within(arbre()).getByRole('treeitem', { name: 'Module stocks' })).toBeTruthy();
+		const dossier = within(arbre()).getByRole('treeitem', { name: 'projets' });
 		dossier.focus();
 		expect(fireEvent.keyDown(dossier, { key: '-', code: 'Minus', metaKey: true })).toBe(false);
-		expect(within(arbre()).queryByRole('button', { name: 'Module stocks' })).toBeNull();
-		expect(fireEvent.keyDown(within(arbre()).getByRole('button', { name: 'projets' }), { key: '+', code: 'Equal', metaKey: true, shiftKey: true })).toBe(false);
-		expect(within(arbre()).getByRole('button', { name: 'Module stocks' })).toBeTruthy();
+		expect(within(arbre()).queryByRole('treeitem', { name: 'Module stocks' })).toBeNull();
+		expect(fireEvent.keyDown(within(arbre()).getByRole('treeitem', { name: 'projets' }), { key: '+', code: 'Equal', metaKey: true, shiftKey: true })).toBe(false);
+		expect(within(arbre()).getByRole('treeitem', { name: 'Module stocks' })).toBeTruthy();
 		// dans le champ de filtre : ⌘- reste au navigateur
 		const filtre = screen.getByPlaceholderText('Filtrer les fichiers');
 		filtre.focus();
 		expect(fireEvent.keyDown(filtre, { key: '-', code: 'Minus', metaKey: true })).toBe(true);
-		expect(within(arbre()).getByRole('button', { name: 'Module stocks' })).toBeTruthy();
+		expect(within(arbre()).getByRole('treeitem', { name: 'Module stocks' })).toBeTruthy();
 	});
 });
 
 describe('Mémoire › Importer la mémoire de Claude Code', () => {
 	it('clic : appel du service, état en cours, puis bilan court en toast et détail dépliable', async () => {
 		let terminer: (b: BilanAmorceVue) => void = () => {};
-		const faux = monter({ amorce: () => new Promise<BilanAmorceVue>((r) => (terminer = r)), onglet: 'archiviste' });
+		const faux = await monter({ amorce: () => new Promise<BilanAmorceVue>((r) => (terminer = r)), onglet: 'archiviste' });
 		const bouton = await screen.findByRole('button', { name: 'Importer la mémoire de Claude Code' });
 		fireEvent.click(bouton);
 		expect(faux.api.envoyer).toHaveBeenCalledWith('/api/memoire/amorce', {});
@@ -806,7 +815,7 @@ describe('Mémoire › Importer la mémoire de Claude Code', () => {
 			commit: null,
 		};
 		let reponse: () => unknown = () => vide;
-		monter({ amorce: () => reponse(), onglet: 'archiviste' });
+		await monter({ amorce: () => reponse(), onglet: 'archiviste' });
 		fireEvent.click(await screen.findByRole('button', { name: 'Importer la mémoire de Claude Code' }));
 		await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Mémoire de Claude Code : rien de nouveau'));
 		// rien de nouveau, mais des fiches attendent encore l'archiviste, qui tourne : la consigne lui est confiée

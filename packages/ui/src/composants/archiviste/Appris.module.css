@@ -1,0 +1,100 @@
+.page {
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	background: var(--s1);
+}
+
+.colonne {
+	max-width: 820px;
+	margin: 0;
+	padding: 20px 22px 40px;
+}
+
+.sous,
+.avis {
+	margin: 0 0 8px;
+	color: var(--mu);
+}
+
+.avis {
+	color: var(--amber);
+}
+
+.colonne > section + .sous {
+	margin-top: 22px;
+}
+
+.jour {
+	margin: 22px 0 6px;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.liste {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ecriture {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--bd);
+}
+
+.texte {
+	flex: 1;
+	min-width: 0;
+}
+
+.message {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+.ecriture[data-annulee] .message {
+	color: var(--mu);
+	text-decoration: line-through;
+}
+
+.message + .message {
+	margin-top: 4px;
+}
+
+.geste {
+	margin-right: 6px;
+	color: var(--mu);
+	font-size: 12px;
+}
+
+.infos {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	margin-top: 4px;
+	color: var(--mu);
+	font-size: 12px;
+}
+
+.fiche {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ac);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.fiche:hover {
+	text-decoration: underline;
+}
+
+.plus {
+	margin-top: 18px;
+}

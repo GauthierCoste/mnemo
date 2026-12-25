@@ -5,12 +5,13 @@
  */
 import { ROUTES } from '@mnemo/contrat';
 import type { ProfilEditableVue, ReponseEcritureProfil } from '@mnemo/contrat';
-import { DOSSIERS_FIXES, NOMS_MOTEURS, PROFIL_TRAVAIL } from '@mnemo/commun';
+import { DOSSIERS_FIXES, NOMS_MOTEURS, PROFIL_ARCHIVISTE, PROFIL_TRAVAIL } from '@mnemo/commun';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { ErreurApi } from '../../../client/api.ts';
 import { useClient } from '../../../client/contexte.tsx';
 import { avecId, useProfil, useProfils } from '../../../client/hooks.ts';
 import { useTextes } from '../../../langue/langue.tsx';
+import { useAffichage } from '../../../version/version.tsx';
 import { Bouton } from '../../commun/Bouton.tsx';
 import c from '../Cartes.module.css';
 import d from '../Panneau.module.css';
@@ -36,6 +37,7 @@ type Demande = { vers: 'agent'; nom: string } | { vers: 'nouveau' };
 export function Agents(p: { surModifie(modifie: boolean): void }): ReactNode {
 	const { api } = useClient();
 	const t = useTextes().agents.page;
+	const { archiviste } = useAffichage();
 	const profils = useProfils();
 	const [choisi, setChoisi] = useState<string>(PROFIL_TRAVAIL);
 	const [creation, setCreation] = useState(false);
@@ -94,7 +96,7 @@ export function Agents(p: { surModifie(modifie: boolean): void }): ReactNode {
 	return (
 		<div className={d.page}>
 			<ListeAgents
-				profils={profils.donnees.profils}
+				profils={archiviste ? profils.donnees.profils : profils.donnees.profils.filter((x) => x.nom !== PROFIL_ARCHIVISTE)}
 				choisi={creation ? null : choisi}
 				creation={creation}
 				surChoix={choisir}

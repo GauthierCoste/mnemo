@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Application } from '../../src/composants/Application.tsx';
 import { LienAvis } from '../../src/composants/reglages/LienAvis.tsx';
 import { adresseAvis, systemeAvis } from '../../src/reglages/avis.ts';
-import { creerFauxClient, rendreAvecClient } from '../aides/faux-client.tsx';
+import { creerFauxClient, rendreAvecClient, rendreApplication } from '../aides/faux-client.tsx';
 import { stockage } from '../aides/stockage.ts';
 
 // Les terminaux de la vue Sessions (restée montée) : un simple champ les remplace (voir moteurs.test.tsx).
@@ -34,7 +34,7 @@ const REPONSES = {
 /** Onglet Réglages ouvert ; rend le panneau des sections. */
 async function ouvrirOnglet(reponses: Record<string, unknown> = {}): Promise<HTMLElement> {
 	const faux = creerFauxClient({ ...REPONSES, ...reponses });
-	render(<Application client={faux.client} />);
+	await rendreApplication(<Application client={faux.client} />);
 	await act(async () => within(screen.getByRole('navigation')).getByRole('button', { name: /Réglages/ }).click());
 	await act(async () => screen.getByRole('tab', { name: 'Réglages' }).click());
 	return screen.findByRole('navigation', { name: 'Sections des réglages' });
@@ -94,7 +94,7 @@ describe('Réglages › Donner un avis', () => {
 
 	it('en anglais : « Give feedback »', async () => {
 		stocke.set('mnemo.langue', 'en');
-		render(<Application client={creerFauxClient(REPONSES).client} />);
+		await rendreApplication(<Application client={creerFauxClient(REPONSES).client} />);
 		await act(async () => within(screen.getByRole('navigation')).getByRole('button', { name: /Settings/ }).click());
 		await act(async () => screen.getByRole('tab', { name: 'Settings' }).click());
 		const nav = await screen.findByRole('navigation', { name: 'Settings sections' });

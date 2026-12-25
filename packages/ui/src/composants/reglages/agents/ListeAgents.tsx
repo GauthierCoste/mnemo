@@ -75,7 +75,7 @@ export function ListeAgents(p: {
 	);
 	return (
 		<nav className={d.liste} aria-label={t.agents}>
-			{groupe('groupe-memoire', t.memoire, memoire)}
+			{memoire.length > 0 && groupe('groupe-memoire', t.memoire, memoire)}
 			{groupe('groupe-travail', t.travail, travail)}
 			{!p.creation ? (
 				<button

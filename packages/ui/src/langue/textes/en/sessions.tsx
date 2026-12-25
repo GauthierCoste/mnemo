@@ -31,7 +31,7 @@ export const sessions: Forme<typeof fr> = {
 	actionImpossible: 'Action failed.',
 	vue: {
 		aucune: 'No session running.',
-		aucuneAide: '"+ New session" starts one in a folder.',
+		aucuneAide: (bouton: string) => `"${bouton}" starts one in a folder.`,
 		largeurDossier: 'Folder panel width',
 		largeurContexte: 'Context panel width',
 		tourneAilleurs: 'The session is running elsewhere, or terminals are unavailable.',
@@ -45,6 +45,8 @@ export const sessions: Forme<typeof fr> = {
 		dossier: 'Folder',
 		contexte: 'Context',
 		nouvelle: '+ New session',
+		dossiers: 'Folders',
+		nouvelleCourt: '+ Session',
 	},
 	agentsEnCours: {
 		liste: 'Running agents',
@@ -156,6 +158,25 @@ export const sessions: Forme<typeof fr> = {
 		historique: 'often injected',
 	},
 	raisonDepuis: (raison, titre) => `${raison} to ${titre}`,
+	contexteSimple: {
+		remplissage: (pourcent) => `Conversation ${pourcent}% full`,
+		suggestions: 'Suggestions',
+		lue: 'read by the session',
+		annuler: 'Cancel',
+		annulerInjection: (titre) => `Do not inject ${titre}`,
+		ecarterTitre: 'Dismiss from this session',
+		coupure: 'Mnemo no longer injects notes on its own in this session: too many notes were dismissed recently.',
+		sansReprise: (raison) => `Resume and summary are unavailable for now: ${raison}.`,
+	},
+	injecterDans: {
+		bouton: 'Inject into a session',
+		aucune: 'No running session',
+		aide: 'The whole note, with the session’s next message',
+		dejaInjectee: 'already injected',
+		enAttente: 'injected with the next message',
+		faite: (session) => `Injected with the next message of “${session}”.`,
+		voir: 'Show session',
+	},
 	classement: {
 		titre: 'Injected into the session',
 		aucune: 'No notes yet.',

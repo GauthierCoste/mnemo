@@ -5,6 +5,10 @@ import { FournisseurClient, useClient, type Client } from '../client/contexte.ts
 import { useGraphe, useReglages, useSante, useSessions } from '../client/hooks.ts';
 import { LangueFournie, useTextes } from '../langue/langue.tsx';
 import { useAFaire } from '../memoire/a-faire.ts';
+import { FournisseurVersion, useAffichage, useVersion } from '../version/version.tsx';
+import { Agents } from './reglages/agents/Agents.tsx';
+import { ReglagesSimples } from './reglages/ReglagesSimples.tsx';
+import { PropositionVersion } from './PropositionVersion.tsx';
 import { FournisseurNavigation, useNavigation, type OngletMemoire, type Vue } from '../navigation.tsx';
 import { appliquerAccent } from '../reglages/accent.ts';
 import { actionDuRaccourci, origineDeLaTouche } from '../raccourcis.ts';
@@ -45,16 +49,20 @@ export function Application(p: { client: Client | null; depart?: Depart; session
 	return (
 		<FournisseurClient client={p.client}>
 			<LangueDuReglage>
-				<FournisseurNavigation
-					{...(p.depart ? { vueInitiale: p.depart.vue } : {})}
-					{...(p.depart?.ongletMemoire ? { ongletMemoireInitial: p.depart.ongletMemoire } : {})}
-					{...(p.depart?.archiviste ? { tiroirInitial: true } : {})}
-					{...(p.depart?.palette !== undefined ? { paletteInitiale: true } : {})}
-				>
-					<FournisseurToast>
-						<Coquille depart={p.depart} session={p.session ?? null} />
-					</FournisseurToast>
-				</FournisseurNavigation>
+				<GardeJeton>
+					<FournisseurVersion attente={<div className={s.app} aria-busy="true" />}>
+						<FournisseurNavigation
+							{...(p.depart ? { vueInitiale: p.depart.vue } : {})}
+							{...(p.depart?.ongletMemoire ? { ongletMemoireInitial: p.depart.ongletMemoire } : {})}
+							{...(p.depart?.archiviste ? { tiroirInitial: true } : {})}
+							{...(p.depart?.palette !== undefined ? { paletteInitiale: true } : {})}
+						>
+							<FournisseurToast>
+								<Coquille depart={p.depart} session={p.session ?? null} />
+							</FournisseurToast>
+						</FournisseurNavigation>
+					</FournisseurVersion>
+				</GardeJeton>
 			</LangueDuReglage>
 		</FournisseurClient>
 	);
@@ -78,18 +86,27 @@ function useJetonRefuse(): boolean {
 	return refuse;
 }
 
+/** Au-dessus de la lecture des réglages : un jeton refusé dès cette première lecture montre l'écran du jeton. */
+function GardeJeton(p: { children: ReactNode }): ReactNode {
+	const etat = useEtatConnexion();
+	const refuse = useJetonRefuse();
+	return refuse || etat === 'jeton_refuse' ? <EcranJeton /> : p.children;
+}
+
 /**
  * Raccourcis globaux : la navigation d'abord, puis l'action est diffusée aux vues. Échap hors terminal ferme la palette,
  * sinon réduit l'archiviste en grand, sinon ferme son tiroir, sinon va aux vues.
  */
 function useRaccourcis(): void {
 	const nav = useNavigation();
+	const { archiviste } = useAffichage();
 	useEffect(() => {
 		const surTouche = (e: KeyboardEvent) => {
 			const action = actionDuRaccourci(e, { origine: origineDeLaTouche(e.target) });
 			if (!action) return;
 			// ⌥L ne vaut que dans la vue Mémoire : ailleurs, la touche reste à qui l'attend
 			if (action.genre === 'localiser' && nav.vue !== 'memoire') return;
+			if (!archiviste && (action.genre === 'archiviste' || action.genre === 'archiviste_grand')) return;
 			if (action.genre === 'echap') {
 				if (nav.paletteOuverte) nav.ouvrirPalette(false);
 				else if (nav.archivisteGrand) nav.agrandirArchiviste(false);
@@ -113,7 +130,7 @@ function useRaccourcis(): void {
 		};
 		document.addEventListener('keydown', surTouche);
 		return () => document.removeEventListener('keydown', surTouche);
-	}, [nav]);
+	}, [nav, archiviste]);
 }
 
 /** Pose la couleur principale du réglage `interface.accent` au chargement (le défaut tant que les réglages ne sont pas lus). */
@@ -128,26 +145,35 @@ function Coquille(p: { depart: Depart | undefined; session: string | null }): Re
 	const depart = p.depart;
 	const client = useClient();
 	const nav = useNavigation();
+	const { version, affichage, aProposer } = useVersion();
 	const t = useTextes();
 	// La vue Mémoire reste montée après sa première ouverture : le graphe garde ses positions.
 	const [memoireOuverte, setMemoireOuverte] = useState(nav.vue === 'memoire');
 	if (nav.vue === 'memoire' && !memoireOuverte) setMemoireOuverte(true);
 	const etat = useEtatConnexion();
-	const refuse = useJetonRefuse();
 	const sessions = useSessions();
 	const sante = useSante();
 	const graphe = useGraphe();
 	const aFaire = useAFaire();
 	// le champ de la barre de titre : la palette se pose dessus, son menu juste dessous
 	const champPalette = useRef<HTMLButtonElement>(null);
+	const vues = useRef<HTMLElement>(null);
+	const dejaVersion = useRef(version);
+	const dejaProposee = useRef(aProposer);
+	// le bouton qui a changé la version vient de disparaître : le focus va aux vues au lieu de se perdre
+	useEffect(() => {
+		if (dejaVersion.current === version && dejaProposee.current === aProposer) return;
+		dejaVersion.current = version;
+		dejaProposee.current = aProposer;
+		if (document.activeElement === null || document.activeElement === document.body) vues.current?.focus({ preventScroll: true });
+	}, [version, aProposer]);
 	useRaccourcis();
 	useAccent();
 	useSessionDeLAdresse(p.session);
 
-	if (refuse || etat === 'jeton_refuse') return <EcranJeton />;
-
 	const attendent = sessions.filter((x) => x.etat === 'attend');
-	const pastilles: Partial<Record<Vue, number>> = { sessions: attendent.filter((x) => destinationDeSession(x) === 'grille').length, memoire: aFaire.total };
+	const pastilles: Partial<Record<Vue, number>> = { sessions: attendent.filter((x) => destinationDeSession(x) === 'grille').length, ...(affichage.pastilleMemoire ? { memoire: aFaire.total } : {}) };
+	const terminaux = sante.donnees?.terminaux;
 	const archivisteAttend = attendent.some((x) => destinationDeSession(x) === 'archiviste' && x.dialogueOuvert);
 
 	return (
@@ -160,11 +186,13 @@ function Coquille(p: { depart: Depart | undefined; session: string | null }): Re
 				surPalette={() => nav.ouvrirPalette()}
 				surArchiviste={() => nav.ouvrirTiroir()}
 			/>
-			{etat === 'reconnexion' && <BandeauConnexion />}
+			{etat === 'reconnexion' && <BandeauConnexion>{t.coquille.bandeauConnexion}</BandeauConnexion>}
+			{!affichage.barreStatut && terminaux?.ok === false && <BandeauConnexion>{t.coquille.barreStatut.sansTerminaux(terminaux.motif)}</BandeauConnexion>}
+			{aProposer && <PropositionVersion />}
 			<div className={s.corps}>
 				<Navigation vue={nav.vue} pastilles={pastilles} surChoix={nav.aller} />
 				{/* Sessions reste montée (terminaux, zoom et poids gardés) ; Mémoire après sa première ouverture. */}
-				<main className={s.vue} aria-label={t.coquille.vues[nav.vue]} data-vue={nav.vue}>
+				<main ref={vues} tabIndex={-1} className={s.vue} aria-label={t.coquille.vues[nav.vue]} data-vue={nav.vue}>
 					<Sessions visible={nav.vue === 'sessions'} {...(depart?.zoom ? { zoomInitial: depart.zoom } : {})} />
 					{memoireOuverte && (
 						<Memoire
@@ -173,12 +201,25 @@ function Coquille(p: { depart: Depart | undefined; session: string | null }): Re
 						/>
 					)}
 					{/* Réglages : montée à chaque ouverture (relus du service), démontée en la quittant. */}
-					{nav.vue === 'reglages' && <Reglages />}
+					{nav.vue === 'reglages' && (affichage.reglagesAvances ? <Reglages /> : <ReglagesSimples />)}
+					{nav.vue === 'agents' && <PageAgents />}
 				</main>
 				<TiroirArchiviste />
 			</div>
 			<Palette ancre={champPalette} {...(depart?.palette ? { texteInitial: depart.palette } : {})} />
-			<BarreStatut sante={sante.donnees} fiches={graphe.donnees?.fiches.length} connexion={etat} />
+			{affichage.barreStatut && <BarreStatut sante={sante.donnees} fiches={graphe.donnees?.fiches.length} connexion={etat} />}
 		</div>
+	);
+}
+
+const sansSuite = () => {};
+
+/** L'atelier des agents en pleine page ; sa garde de sortie est celle de la navigation. */
+function PageAgents(): ReactNode {
+	const t = useTextes().coquille.vues;
+	return (
+		<section className={s.agents} aria-label={t.agents}>
+			<Agents surModifie={sansSuite} />
+		</section>
 	);
 }

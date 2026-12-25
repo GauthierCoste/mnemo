@@ -17,6 +17,7 @@ import { PLIAGE_INITIAL, type Pliage } from '../../dossiers/arbre.ts';
 import { disposerGrille } from '../../sessions/grille.ts';
 import { grouperSessions } from '../../sessions/groupes.ts';
 import { fichesServies } from '../../sessions/servis.ts';
+import { useAffichage } from '../../version/version.tsx';
 import { useToast } from '../Toast.tsx';
 import { useTextes } from '../../langue/langue.tsx';
 import { BarreEtats } from './BarreEtats.tsx';
@@ -25,6 +26,7 @@ import { NouvelleSession } from './NouvelleSession.tsx';
 import { Separateur } from '../commun/Separateur.tsx';
 import { largeurMaxPanneau, useTailleGardee } from '../commun/taille-gardee.ts';
 import { PanneauContexte } from './PanneauContexte.tsx';
+import { PanneauContexteSimple } from './PanneauContexteSimple.tsx';
 import { PanneauDossier } from './PanneauDossier.tsx';
 import s from './Sessions.module.css';
 import { Terminees } from './Terminees.tsx';
@@ -76,8 +78,8 @@ export function Sessions(p: { visible: boolean; /** Mode démo : rang de la sess
 	const [replies, setReplies] = useState<ReadonlySet<string>>(() => new Set());
 	const [poidsLignes, setPoidsLignes] = useState<Record<string, number>>({});
 	const [poidsCellules, setPoidsCellules] = useState<Record<string, number>>({});
-	const [dossierVisible, setDossierVisible] = useState(true);
-	const [contexteVisible, setContexteVisible] = useState(true);
+	const affichage = useAffichage();
+	const { dossier: dossierVisible, contexte: contexteVisible } = nav.panneauxSessions;
 	const [eclair, setEclair] = useState<{ cle: string; numero: number } | null>(null);
 	const [nouvelle, setNouvelle] = useState<{ dossier: string | null } | null>(null);
 	const [pliageDossiers, setPliageDossiers] = useState<Pliage>(PLIAGE_INITIAL);
@@ -89,6 +91,8 @@ export function Sessions(p: { visible: boolean; /** Mode démo : rang de la sess
 	}, [nav.tiroirOuvert]);
 
 	const selection = ordre.find((x) => x.id === choisie) ?? ordre[0] ?? null;
+	const dossierDeLaSelection = useRef<string | null>(null);
+	dossierDeLaSelection.current = selection?.dossier ?? null;
 	// le projet de la session choisie est « au premier plan » (filtre « Ce projet » de la palette)
 	const { definirProjetPremierPlan } = nav;
 	const projetChoisi = selection && selection.position !== '' ? selection.projet : null;
@@ -222,6 +226,13 @@ export function Sessions(p: { visible: boolean; /** Mode démo : rang de la sess
 		else allerACourant.current(sessionDemandee.id);
 	}, [sessionDemandee, ouvrirTiroir]);
 
+	const demandesServies = useRef(nav.nouvellesSessionsDemandees);
+	useEffect(() => {
+		if (demandesServies.current === nav.nouvellesSessionsDemandees) return;
+		demandesServies.current = nav.nouvellesSessionsDemandees;
+		setNouvelle({ dossier: dossierDeLaSelection.current });
+	}, [nav.nouvellesSessionsDemandees]);
+
 	// Mode démo (`&zoom=n`) : la n-ième session ouverte en grand dès qu'elle existe.
 	const zoomInitialFait = useRef(false);
 	useEffect(() => {
@@ -237,25 +248,27 @@ export function Sessions(p: { visible: boolean; /** Mode démo : rang de la sess
 
 	return (
 		<section ref={racineVue} className={s.sessions} hidden={!p.visible}>
-			<BarreEtats
-				sessions={ordre}
-				terminees={historique.donnees?.length ?? 0}
-				surTerminees={() => {
-					nav.ouvrirTiroir(false);
-					setTermineeDemandee(null);
-					setTermineesOuvertes(true);
-				}}
-				dossier={dossierVisible}
-				contexte={contexteVisible}
-				surDossier={setDossierVisible}
-				surContexte={setContexteVisible}
-				surNouvelle={() => setNouvelle({ dossier: selection?.dossier ?? null })}
-				agents={sessions}
-				surAgent={(id, profil) => {
-					if (profil === PROFIL_ARCHIVISTE) nav.ouvrirTiroir(true);
-					else allerA(id);
-				}}
-			/>
+			{affichage.barreDeSessions && (
+				<BarreEtats
+					sessions={ordre}
+					terminees={historique.donnees?.length ?? 0}
+					surTerminees={() => {
+						nav.ouvrirTiroir(false);
+						setTermineeDemandee(null);
+						setTermineesOuvertes(true);
+					}}
+					dossier={dossierVisible}
+					contexte={contexteVisible}
+					surDossier={(v) => nav.montrerPanneau('dossier', v)}
+					surContexte={(v) => nav.montrerPanneau('contexte', v)}
+					surNouvelle={() => setNouvelle({ dossier: selection?.dossier ?? null })}
+					agents={sessions}
+					surAgent={(id, profil) => {
+						if (profil === PROFIL_ARCHIVISTE) nav.ouvrirTiroir(true);
+						else allerA(id);
+					}}
+				/>
+			)}
 			<div className={s.corps}>
 				{dossierVisible && (
 					<PanneauDossier
@@ -303,7 +316,7 @@ export function Sessions(p: { visible: boolean; /** Mode démo : rang de la sess
 				) : (
 					<div className={s.vide}>
 						<p>{t.vue.aucune}</p>
-						<p className={s.mu}>{t.vue.aucuneAide}</p>
+						<p className={s.mu}>{t.vue.aucuneAide(affichage.barreDeSessions ? t.barre.nouvelle : t.barre.nouvelleCourt)}</p>
 					</div>
 				)}
 				{contexteVisible && selection && (
@@ -320,7 +333,10 @@ export function Sessions(p: { visible: boolean; /** Mode démo : rang de la sess
 						surDefaut={largeurContexte.reinitialiser}
 					/>
 				)}
-				{contexteVisible && selection && <PanneauContexte largeur={largeurContexte.valeur} session={selection} nomRacine={nomRacine} maintenant={maintenant} fiches={fiches} entrees={servis.donnees ?? []} lues={servis.lues} injections={servis.injections} surOuvrirFiche={nav.ouvrirFiche} />}
+				{contexteVisible && selection && !affichage.contexteDetaille && (
+					<PanneauContexteSimple largeur={largeurContexte.valeur} session={selection} fiches={fiches} entrees={servis.donnees ?? []} lues={servis.lues ?? []} surOuvrirFiche={nav.ouvrirFiche} />
+				)}
+				{contexteVisible && selection && affichage.contexteDetaille && <PanneauContexte largeur={largeurContexte.valeur} session={selection} nomRacine={nomRacine} maintenant={maintenant} fiches={fiches} entrees={servis.donnees ?? []} lues={servis.lues} injections={servis.injections} surOuvrirFiche={nav.ouvrirFiche} />}
 			</div>
 			<Terminees
 				ouvert={termineesOuvertes}

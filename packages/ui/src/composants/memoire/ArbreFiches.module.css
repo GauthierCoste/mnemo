@@ -22,19 +22,40 @@
 	flex-direction: column;
 }
 
+.lignes {
+	display: flex;
+	flex-direction: column;
+}
+
+/* La ligne prend toute la largeur ; son contenu commence à `--marge-arbre`, le chevron et les traits des parents avant. */
+.ligne {
+	position: relative;
+	border-radius: var(--r-1);
+	cursor: pointer;
+	user-select: none;
+	/* hauteur de l'en-tête collé en haut, qui couvrirait la ligne amenée en vue */
+	scroll-margin-top: 48px;
+}
+
+.ligne:hover {
+	background: color-mix(in srgb, var(--tx) 6%, transparent);
+}
+
+.ligne.on {
+	background: color-mix(in srgb, var(--ac) 9%, transparent);
+}
+
+.ligne:focus-visible {
+	outline: 2px solid var(--ac);
+	outline-offset: -2px;
+}
+
 .fo,
 .fi {
-	/* le surlignage commence au libellé, à `--m` du bord : le chevron et les traits des parents restent dans la marge */
 	position: relative;
 	display: flex;
 	align-items: center;
 	margin-left: var(--marge-arbre);
-	width: calc(100% - var(--marge-arbre));
-	border: 0;
-	background: none;
-	text-align: left;
-	border-radius: var(--r-1);
-	cursor: pointer;
 	padding: 4px 6px 4px 4px;
 }
 
@@ -48,11 +69,6 @@
 .fo.c {
 	color: var(--mu);
 	font-weight: 550;
-}
-
-.fo:hover,
-.fi:hover {
-	background: color-mix(in srgb, var(--tx) 6%, transparent);
 }
 
 .nombre {
@@ -76,8 +92,7 @@
 	white-space: nowrap;
 }
 
-.fi.on {
-	background: color-mix(in srgb, var(--ac) 9%, transparent);
+.on .fi {
 	color: var(--ac);
 }
 

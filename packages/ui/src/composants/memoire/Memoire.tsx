@@ -7,7 +7,7 @@
  * épingles survivent aux allers-retours. Une seule lecture du graphe (`useGraphe`) sert l'arbre, le graphe et les
  * statistiques.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useEntrainement, useFiche, useGraphe } from '../../client/hooks.ts';
 import type { FicheGraphe } from '@mnemo/contrat';
 import { useAFaire } from '../../memoire/a-faire.ts';
@@ -15,6 +15,8 @@ import { couleurDeBranche, rangsDesFiches } from '../../graphe/branches.ts';
 import { useNavigation, useSurAction, type OngletMemoire } from '../../navigation.tsx';
 import { projetDeFiche } from '../../palette/resultats.ts';
 import { titreFiche } from '../../sessions/servis.ts';
+import { useVersion } from '../../version/version.tsx';
+import { aDecider, Appris, JOURS_PAR_PAGE } from '../archiviste/Appris.tsx';
 import { PageArchiviste } from '../archiviste/PageArchiviste.tsx';
 import { useOuvrirSession } from '../sessions/ouvrir-session.ts';
 import { cx } from '../commun/classes.ts';
@@ -47,6 +49,7 @@ export function Memoire(p: { visible: boolean; ficheInitiale?: string; editionIn
 function CorpsMemoire(p: { visible: boolean; editionInitiale: boolean }): ReactNode {
 	const t = useTextes().memoire.vue;
 	const nav = useNavigation();
+	const { version, affichage } = useVersion();
 	const memoire = useNavigationMemoire();
 	const graphe = useGraphe();
 	const aFaire = useAFaire();
@@ -54,13 +57,21 @@ function CorpsMemoire(p: { visible: boolean; editionInitiale: boolean }): ReactN
 	const largeurMax = largeurMaxPanneau(LARGEUR_LIENS.min);
 	const largeurArbre = useTailleGardee(LARGEUR_ARBRE, largeurMax);
 	const largeurLiens = useTailleGardee(LARGEUR_LIENS, largeurMax);
+	const [joursAppris, setJoursAppris] = useState(JOURS_PAR_PAGE);
+	const [ficheDuGraphe, setFicheDuGraphe] = useState<string | null>(null);
 	const [grapheVisite, setGrapheVisite] = useState(memoire.onglet === 'graphe');
 	if (memoire.onglet === 'graphe' && !grapheVisite) setGrapheVisite(true);
 	// Fiche demandée depuis une autre vue (Sessions : fiche servie) : ouverte dans Fichiers.
 	const demande = nav.ficheDemandee;
 	const { ouvrirFiche } = memoire;
+	const [localisation, setLocalisation] = useState(0);
+	const ficheCourante = useRef(memoire.fiche);
+	ficheCourante.current = memoire.fiche;
 	useEffect(() => {
-		if (demande) ouvrirFiche(demande.chemin);
+		if (!demande) return;
+		// déjà ouverte : l'arbre ne la suit que si on le lui demande
+		if (demande.chemin === ficheCourante.current) setLocalisation((n) => n + 1);
+		ouvrirFiche(demande.chemin);
 	}, [demande, ouvrirFiche]);
 	// le projet de la fiche ouverte dans Fichiers est « au premier plan » (filtre « Ce projet » de la palette)
 	const ficheOuverte = useFiche(memoire.onglet === 'fichiers' ? memoire.fiche : null, false);
@@ -73,7 +84,6 @@ function CorpsMemoire(p: { visible: boolean; editionInitiale: boolean }): ReactN
 	}, [p.visible, nomProjet, positionProjet, definirProjetPremierPlan]);
 
 	// ⌥L (vue Mémoire affichée) : retour à Fichiers, la fiche ouverte localisée dans l'arbre.
-	const [localisation, setLocalisation] = useState(0);
 	useSurAction((a) => {
 		if (a.genre !== 'localiser' || !p.visible || memoire.fiche === null) return;
 		memoire.choisirOnglet('fichiers');
@@ -83,8 +93,10 @@ function CorpsMemoire(p: { visible: boolean; editionInitiale: boolean }): ReactN
 	// L'édition demandée au départ ne vaut que pour la fiche de départ.
 	const [ficheEditee, setFicheEditee] = useState(p.editionInitiale ? memoire.fiche : null);
 	if (ficheEditee !== null && memoire.fiche !== ficheEditee) setFicheEditee(null);
-	const onglet = (o: OngletMemoire, libelle: string, pastille?: ReactNode) => (
+	const onglet = (o: OngletMemoire, libelle: string, pastille?: ReactNode, bulle?: string) => (
 		<button
+			key={o}
+			title={bulle}
 			type="button"
 			role="tab"
 			id={`onglet-memoire-${o}`}
@@ -98,6 +110,39 @@ function CorpsMemoire(p: { visible: boolean; editionInitiale: boolean }): ReactN
 		</button>
 	);
 
+	const attendent = aDecider(aFaire);
+	const nombreADecider = attendent.propositions.length + attendent.lots.length;
+	const onglets: Record<OngletMemoire, () => ReactNode> = {
+		archiviste: () => onglet('archiviste', t.archiviste(aFaire.total)),
+		fichiers: () => onglet('fichiers', affichage.archiviste ? t.fichiers : t.fiches),
+		graphe: () => onglet('graphe', affichage.archiviste ? t.graphe : t.graphe3D),
+		appris: () => onglet('appris', t.appris(nombreADecider), undefined, t.apprisTitre(nombreADecider)),
+		entrainer: () =>
+			onglet(
+				'entrainer',
+				t.entrainer,
+				aRelire > 0 && (
+					<span className={s.pastille} title={t.aRelireTitre(aRelire)}>
+						<span aria-hidden="true">{aRelire}</span>
+						<span className={s.horsEcran}>{t.aRelireHorsEcran(aRelire)}</span>
+					</span>
+				),
+			),
+	};
+
+	const poigneeArbre = (
+		<Separateur
+			bord
+			orientation="vertical"
+			label={t.largeurArbre}
+			valeur={largeurArbre.valeur}
+			min={LARGEUR_ARBRE.min}
+			max={largeurMax}
+			sens={1}
+			surChanger={largeurArbre.regler}
+			surDefaut={largeurArbre.reinitialiser}
+		/>
+	);
 	// la poignée est à gauche du panneau des liens : aller vers la gauche l'élargit
 	const poigneeLiens = (
 		<Separateur
@@ -117,42 +162,27 @@ function CorpsMemoire(p: { visible: boolean; editionInitiale: boolean }): ReactN
 		<section className={s.memoire} hidden={!p.visible}>
 			<div className={s.barre}>
 				<div role="tablist" aria-label={t.onglets} className={s.onglets}>
-					{onglet('archiviste', t.archiviste(aFaire.total))}
-					{onglet('fichiers', t.fichiers)}
-					{onglet('graphe', t.graphe)}
-					{onglet(
-						'entrainer',
-						t.entrainer,
-						aRelire > 0 && (
-							<span className={s.pastille} title={t.aRelireTitre(aRelire)}>
-								<span aria-hidden="true">{aRelire}</span>
-								<span className={s.horsEcran}>{t.aRelireHorsEcran(aRelire)}</span>
-							</span>
-						),
-					)}
+					{affichage.ongletsMemoire.map((o) => onglets[o]())}
 				</div>
 				<span className={s.espace} />
-				<StatistiquesMemoire donnees={graphe.donnees} className={s.statistiques} />
+				{affichage.barreStatut && <StatistiquesMemoire donnees={graphe.donnees} className={s.statistiques} />}
 			</div>
-			<div role="tabpanel" id="panneau-memoire-archiviste" aria-labelledby="onglet-memoire-archiviste" className={s.panneau} hidden={memoire.onglet !== 'archiviste'}>
-				<PageArchiviste visible={p.visible && memoire.onglet === 'archiviste'} aFaire={aFaire} />
-			</div>
+			{affichage.archiviste && (
+				<div role="tabpanel" id="panneau-memoire-archiviste" aria-labelledby="onglet-memoire-archiviste" className={s.panneau} hidden={memoire.onglet !== 'archiviste'}>
+					<PageArchiviste visible={p.visible && memoire.onglet === 'archiviste'} aFaire={aFaire} />
+				</div>
+			)}
+			{p.visible && memoire.onglet === 'appris' && (
+				<div role="tabpanel" id="panneau-memoire-appris" aria-labelledby="onglet-memoire-appris" className={s.panneau}>
+					<Appris aFaire={aFaire} jours={joursAppris} surJours={setJoursAppris} />
+				</div>
+			)}
 			<div role="tabpanel" id="panneau-memoire-fichiers" aria-labelledby="onglet-memoire-fichiers" className={s.panneau} hidden={memoire.onglet !== 'fichiers'}>
 				<div className={s.fichiers} style={{ '--l-arbre': `${largeurArbre.valeur}px`, '--l-liens': `${largeurLiens.valeur}px` } as CSSProperties}>
 					<div className={s.arbre}>
 						<ArbreFiches fiches={graphe.donnees?.fiches} erreur={graphe.erreur} courante={memoire.fiche} ouvrir={memoire.ouvrirFiche} localisation={localisation} />
 					</div>
-					<Separateur
-						bord
-						orientation="vertical"
-						label={t.largeurArbre}
-						valeur={largeurArbre.valeur}
-						min={LARGEUR_ARBRE.min}
-						max={largeurMax}
-						sens={1}
-						surChanger={largeurArbre.regler}
-						surDefaut={largeurArbre.reinitialiser}
-					/>
+					{poigneeArbre}
 					{memoire.fiche ? (
 						<FicheOuverte key={memoire.fiche} chemin={memoire.fiche} fiches={graphe.donnees?.fiches} editionInitiale={memoire.fiche === ficheEditee} poigneeLiens={poigneeLiens} />
 					) : (
@@ -169,9 +199,20 @@ function CorpsMemoire(p: { visible: boolean; editionInitiale: boolean }): ReactN
 			</div>
 			{grapheVisite && (
 				<div role="tabpanel" id="panneau-memoire-graphe" aria-labelledby="onglet-memoire-graphe" className={s.panneau} hidden={memoire.onglet !== 'graphe'}>
-					<Suspense fallback={<p className={s.vide}>{t.chargementGraphe}</p>}>
-						<Graphe3D visible={p.visible && memoire.onglet === 'graphe'} />
-					</Suspense>
+					<div className={affichage.outilsDuGraphe ? s.panneau : s.grapheEtArbre} style={{ '--l-arbre': `${largeurArbre.valeur}px` } as CSSProperties}>
+						{!affichage.outilsDuGraphe && (
+							<>
+								<div className={s.arbre}>
+									<ArbreFiches fiches={graphe.donnees?.fiches} erreur={graphe.erreur} courante={ficheDuGraphe} ouvrir={memoire.voirDansLeGraphe} localisation={0} />
+								</div>
+								{poigneeArbre}
+							</>
+						)}
+						<Suspense fallback={<p className={s.vide}>{t.chargementGraphe}</p>}>
+							{/* recréé au changement de version : aucun filtre invisible ne reste actif */}
+							<Graphe3D key={version} visible={p.visible && memoire.onglet === 'graphe'} surSelection={setFicheDuGraphe} />
+						</Suspense>
+					</div>
 				</div>
 			)}
 		</section>

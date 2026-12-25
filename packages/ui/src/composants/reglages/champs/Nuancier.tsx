@@ -7,7 +7,7 @@
  */
 import type { ChampReglageVue } from '@mnemo/contrat';
 import { ACCENT_PAR_DEFAUT, estCouleurHex } from '@mnemo/commun';
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { CONTRASTE_MINIMAL, contraste, normaliserHex } from '../../../reglages/accent.ts';
 import type { Saisie } from '../../../reglages/brouillon.ts';
 import type { ChampDispose } from '../../../reglages/disposition.ts';
@@ -33,6 +33,7 @@ function lireJeton(jeton: string): string | null {
 
 export function Nuancier(p: { champ: ChampReglageVue; dispose: ChampDispose; saisie: Saisie; surSaisie(v: Saisie): void }): ReactNode {
 	const t = useTextes().reglages.nuancier;
+	const id = useId();
 	const pastilles = useMemo(
 		() => [
 			{ nom: t.vertOrigine, fond: 'var(--vert)', hex: ACCENT_PAR_DEFAUT },
@@ -47,9 +48,12 @@ export function Nuancier(p: { champ: ChampReglageVue; dispose: ChampDispose; sai
 	const autre = estCouleurHex(choisie) && !pastilles.some((x) => x.hex === choisie);
 	const [codeInvalide, poserCodeInvalide] = useState(false);
 	return (
-		<div>
+		<div className={c.blocNuancier}>
+			<p id={id} className={c.libelleNuancier}>
+				{p.dispose.libelle}
+			</p>
 			<BadgeEffet champ={p.champ} />
-			<div className={c.nuancier} role="group" aria-label={p.dispose.libelle} title={p.champ.explication}>
+			<div className={c.nuancier} role="group" aria-labelledby={id} title={p.champ.explication}>
 				{pastilles.map((x) => (
 					<button
 						key={x.hex}

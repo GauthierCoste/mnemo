@@ -1,0 +1,25 @@
+/* dans une rangée de boutons, la confirmation passe sous toute la rangée */
+.groupe {
+	display: contents;
+}
+
+.faite {
+	order: 1;
+	flex-basis: 100%;
+	font-family: var(--sans);
+	color: var(--mu);
+	font-size: 12px;
+}
+
+.lien {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ac);
+	font: inherit;
+	cursor: pointer;
+}
+
+.lien:hover {
+	text-decoration: underline;
+}

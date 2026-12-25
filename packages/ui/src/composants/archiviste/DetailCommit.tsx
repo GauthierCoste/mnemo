@@ -5,6 +5,7 @@ import { titreFiche } from '../../sessions/servis.ts';
 import { Puce } from '../commun/Puce.tsx';
 import { useTextes } from '../../langue/langue.tsx';
 import { useOuvrirSession } from '../sessions/ouvrir-session.ts';
+import { BoutonAnnuler } from './BoutonAnnuler.tsx';
 import { PuceSession, type CommitVue } from './CommitsDuJour.tsx';
 import s from './DetailCommit.module.css';
 
@@ -32,6 +33,7 @@ export function DetailCommit(p: { commit: CommitVue | null; sessions: readonly S
 				)}
 				<span className={s.espace} />
 				{c && <span className={s.mu}>{textes.commun.formats.heure(c.dateMs)}</span>}
+				{c && <BoutonAnnuler key={c.hash} commit={c} />}
 			</div>
 			<div className={s.corps}>
 				{c && (

@@ -82,7 +82,7 @@ export function raisonOrdreSeul(coupes: boolean, t: T = TEXTES.fr.sessions): str
 }
 
 /** Libellé de la raison d'une piste, par son code (repli : le code), avec « à <titre> » quand la fiche d'origine est connue. */
-function libelleRaison(t: T, raison: RaisonCarteVue, depuis?: string | null): string {
+export function libelleRaison(t: T, raison: RaisonCarteVue, depuis?: string | null): string {
 	const libelle = (t.raisons as Partial<Record<string, string>>)[raison] ?? raison;
 	return depuis === undefined || depuis === null || depuis === '' ? libelle : t.raisonDepuis(libelle, depuis);
 }

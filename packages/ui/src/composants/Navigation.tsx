@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Vue } from '../navigation.tsx';
 import { useTextes } from '../langue/langue.tsx';
+import { useAffichage } from '../version/version.tsx';
 import type { Textes } from '../langue/textes.ts';
 import { cx } from './commun/classes.ts';
 import s from './Navigation.module.css';
@@ -10,6 +11,12 @@ const ICONES: Record<Vue, ReactNode> = {
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			<rect x="3" y="4" width="18" height="16" rx="3" />
 			<path d="M7 10l3 2.5L7 15M13 15h4" />
+		</svg>
+	),
+	agents: (
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			<rect x="5" y="8" width="14" height="11" rx="3" />
+			<path d="M12 8V4.5M9.5 13v1M14.5 13v1M2.5 12.5v3M21.5 12.5v3" />
 		</svg>
 	),
 	memoire: (
@@ -31,6 +38,7 @@ const ICONES: Record<Vue, ReactNode> = {
 /** `bas` : poussée en bas du rail (Réglages, sous les vues). */
 const VUES: { cle: Vue; infoPastille?(t: Textes['coquille']['vues'], n: number): string; raccourci?: string; bas?: boolean }[] = [
 	{ cle: 'sessions', infoPastille: (t, n) => t.pastilleSessions(n), raccourci: 'Alt+0' },
+	{ cle: 'agents' },
 	{ cle: 'memoire', infoPastille: (t, n) => t.pastilleMemoire(n) },
 	{ cle: 'reglages', raccourci: 'Alt+Comma', bas: true },
 ];
@@ -41,9 +49,10 @@ const VUES: { cle: Vue; infoPastille?(t: Textes['coquille']['vues'], n: number):
  */
 export function Navigation(p: { vue: Vue; pastilles: Partial<Record<Vue, number>>; surChoix(v: Vue): void }): ReactNode {
 	const t = useTextes().coquille.vues;
+	const { vues } = useAffichage();
 	return (
 		<nav className={s.cote} aria-label={t.navigation}>
-			{VUES.map((v) => {
+			{VUES.filter((v) => vues.includes(v.cle)).map((v) => {
 				const n = p.pastilles[v.cle] ?? 0;
 				return (
 					<button key={v.cle} type="button" className={cx(s.entree, v.bas && s.bas, p.vue === v.cle && s.on)} aria-current={p.vue === v.cle ? 'page' : undefined} aria-keyshortcuts={v.raccourci} onClick={() => p.surChoix(v.cle)}>

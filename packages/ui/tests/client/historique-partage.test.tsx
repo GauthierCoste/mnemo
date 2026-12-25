@@ -3,7 +3,7 @@ import type { SessionVue } from '@mnemo/contrat';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Application } from '../../src/composants/Application.tsx';
-import { creerFauxClient } from '../aides/faux-client.tsx';
+import { creerFauxClient, rendreApplication } from '../aides/faux-client.tsx';
 
 vi.mock('../../src/terminal/Terminal.tsx', () => ({ Terminal: (p: { session: string }) => <textarea aria-label={`terminal ${p.session}`} readOnly /> }));
 
@@ -26,7 +26,7 @@ describe('historique : une ressource partagée par toutes les vues', () => {
 			'/api/memoire/documents': { documents: [], aTraiter: [], totalDocuments: 0, totalATraiter: 0 },
 		});
 		const historique = () => faux.api.lire.mock.calls.filter(([chemin]) => chemin === '/api/historique').length;
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		await attendre();
 		await act(async () => faux.connexion.emettre({ type: 'sessions', sessions: [session('a', 'travaille'), session('b', 'terminee')] }));
 		await attendre();

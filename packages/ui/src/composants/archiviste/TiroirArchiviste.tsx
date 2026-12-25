@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import type { SessionVue } from '@mnemo/contrat';
 import { useAujourdhui, useFil, useSessions, useSessionsConnues } from '../../client/hooks.ts';
 import { useAFaire } from '../../memoire/a-faire.ts';
+import { useAffichage } from '../../version/version.tsx';
 import { useNavigation } from '../../navigation.tsx';
 import { Bouton } from '../commun/Bouton.tsx';
 import { Puce } from '../commun/Puce.tsx';
@@ -58,6 +59,7 @@ export function TiroirArchiviste(): ReactNode {
 	const aFaire = useAFaire();
 	const connues = useSessionsConnues();
 	const activite = useMemo(() => activiteArchiviste([], fil.donnees?.commits ?? [], connues, textes.activite, tout.sessions), [fil.donnees, connues, textes, tout]);
+	const affichage = useAffichage();
 	const ouvert = nav.tiroirOuvert;
 	const grand = nav.archivisteGrand;
 	const [depliee, setDepliee] = useState(() => lireGarde(CLE_ACTIVITE_DEPLIEE) === '1');
@@ -122,10 +124,12 @@ export function TiroirArchiviste(): ReactNode {
 
 	const actions = (
 		<>
-			<Bouton genre="icone" onClick={() => nav.ouvrirPageArchiviste()} title={t.aFaireTitre}>
-				{t.aFaire(aFaire.total)}
-			</Bouton>
-			{(archiviste?.terminal || grand) && (
+			{affichage.archiviste && (
+				<Bouton genre="icone" onClick={() => nav.ouvrirPageArchiviste()} title={t.aFaireTitre}>
+					{t.aFaire(aFaire.total)}
+				</Bouton>
+			)}
+			{affichage.archiviste && (archiviste?.terminal || grand) && (
 				<Bouton genre="icone" onClick={() => nav.agrandirArchiviste()} aria-keyshortcuts="Alt+Shift+A" title={grand ? t.rendre(raccourciAlt('A', { maj: true, textes: tout.coquille.raccourcis })) : t.enGrand(raccourciAlt('A', { maj: true, textes: tout.coquille.raccourcis }))}>
 					{grand ? t.reduire : t.agrandir}
 				</Bouton>
@@ -139,7 +143,7 @@ export function TiroirArchiviste(): ReactNode {
 				ref={contenu}
 				className={s.contenu}
 				onDragEnter={(e) => {
-					if (porteDesFichiers(e)) setGlisser(true);
+					if (affichage.archiviste && porteDesFichiers(e)) setGlisser(true);
 				}}
 			>
 				{!grand && (

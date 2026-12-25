@@ -1,9 +1,9 @@
 /** Faux client pour les tests de composants : une API à réponses fixées et une connexion pilotée à la main. */
 import { demandeTout as demandeToutCommun } from '@mnemo/commun';
 import type { MessageClient, MessageServeur } from '@mnemo/contrat';
-import { act, render, type RenderResult } from '@testing-library/react';
+import { act, render, waitFor, type RenderResult } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { ErreurApi, type Api } from '../../src/client/api.ts';
 import type { Connexion, EtatConnexion, FluxTerminal } from '../../src/client/connexion.ts';
 import { FournisseurClient, type Client } from '../../src/client/contexte.tsx';
@@ -102,4 +102,14 @@ export function rendreAvecClient(ui: ReactElement, client: Client): RenderResult
 export async function cliquerQuandAffiche(element: Promise<HTMLElement>): Promise<void> {
 	const cible = await element;
 	await act(async () => cible.click());
+}
+
+/** Monte `<Application>` et laisse les réglages se lire : les vues ne s'affichent qu'ensuite. */
+export async function rendreApplication(ui: ReactElement): Promise<RenderResult> {
+	const rendu = render(ui);
+	await act(async () => {});
+	// le client de démonstration répond après une latence
+	const attend = () => rendu.container.querySelector(':scope > [aria-busy="true"]') !== null;
+	if (attend()) await waitFor(() => expect(attend()).toBe(false));
+	return rendu;
 }

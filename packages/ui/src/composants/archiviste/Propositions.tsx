@@ -24,7 +24,7 @@ const CLASSES: Record<Proposition['genre'], string | undefined> = { a_confirmer:
  * `memoire`) : c'est le service qui la fait disparaître. Puis les lots d'informations proposés par l'archiviste
  * (`LotAValider`). Sans proposition ni lot, rien n'est rendu (groupe masqué).
  */
-export function Propositions(p: { propositions: readonly Proposition[]; lots: readonly LotAArbitrerVue[]; rechargerLots(): void; fil: FilVue | undefined }): ReactNode {
+export function Propositions(p: { titre?: string; propositions: readonly Proposition[]; lots: readonly LotAArbitrerVue[]; rechargerLots(): void; fil: FilVue | undefined }): ReactNode {
 	const { api } = useClient();
 	const toast = useToast();
 	const annoncer = useAnnonceEcriture();
@@ -74,9 +74,9 @@ export function Propositions(p: { propositions: readonly Proposition[]; lots: re
 
 	if (p.propositions.length === 0 && p.lots.length === 0) return null;
 	return (
-		<section className={s.panneau} aria-label={t.titre}>
+		<section className={s.panneau} aria-label={p.titre ?? t.titre}>
 			<div className={s.entete}>
-				<span className={s.lbl}>{t.titre}</span>
+				<span className={s.lbl}>{p.titre ?? t.titre}</span>
 				<Puce ton="avertissement">{p.propositions.length + p.lots.length}</Puce>
 			</div>
 			{p.propositions.map((prop) => {

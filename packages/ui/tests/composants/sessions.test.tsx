@@ -10,7 +10,7 @@ import { ErreurApi } from '../../src/client/api.ts';
 import { Application } from '../../src/composants/Application.tsx';
 import { raccourciAlt } from '../../src/raccourcis.ts';
 import { dossiersFaux } from '../aides/dossiers-faux.ts';
-import { cliquerQuandAffiche, creerFauxClient, demandeTout } from '../aides/faux-client.tsx';
+import { cliquerQuandAffiche, creerFauxClient, demandeTout, rendreApplication } from '../aides/faux-client.tsx';
 import { stockage } from '../aides/stockage.ts';
 
 // Terminal simulé : un champ qui reçoit le focus comme celui d'xterm.
@@ -108,7 +108,7 @@ function reponses(plus: Record<string, unknown> = {}) {
 
 async function monter(plus: Record<string, unknown> = {}) {
 	const faux = creerFauxClient(reponses(plus));
-	render(<Application client={faux.client} />);
+	await rendreApplication(<Application client={faux.client} />);
 	await act(async () => faux.connexion.emettre({ type: 'sessions', sessions: SESSIONS }));
 	return faux;
 }
@@ -828,7 +828,7 @@ describe('vue Sessions', () => {
 				'/api/dossiers': dossiersFaux(['agent', 'api', 'erp-saas', 'Documents', 'Documents/Paula', 'Documents/Paula/.archives']),
 			}),
 		);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		await act(async () => faux.connexion.emettre({ type: 'sessions', sessions: [...SESSIONS, profonde] }));
 		const dossier = screen.getByRole('complementary', { name: 'Dossier' });
 		expect(await within(dossier).findByRole('button', { name: /^\.archives/ })).toBeTruthy();
@@ -1007,7 +1007,7 @@ describe('vue Sessions', () => {
 	it('après un rechargement : une session au niveau 5 garde son chemin visible', async () => {
 		const profonde = session('p5', 'a/b/c/d/e', 63);
 		const faux = creerFauxClient(reponses({ '/api/sessions': { sessions: [...SESSIONS, profonde] }, '/api/dossiers': dossiersFaux(['agent', 'api', 'erp-saas', 'a', 'a/b', 'a/b/c', 'a/b/c/d', 'a/b/c/d/e']) }));
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		await act(async () => faux.connexion.emettre({ type: 'sessions', sessions: [...SESSIONS, profonde] }));
 		const dossier = screen.getByRole('complementary', { name: 'Dossier' });
 		expect(await within(dossier).findByTitle('a/b/c/d/e')).toBeTruthy();

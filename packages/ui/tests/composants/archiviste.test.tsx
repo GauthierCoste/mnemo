@@ -10,7 +10,7 @@ import type { FilVue } from '@mnemo/contrat';
 import { Application } from '../../src/composants/Application.tsx';
 import { dossiersFaux } from '../aides/dossiers-faux.ts';
 import { stockage } from '../aides/stockage.ts';
-import { cliquerQuandAffiche, creerFauxClient } from '../aides/faux-client.tsx';
+import { cliquerQuandAffiche, creerFauxClient, rendreApplication } from '../aides/faux-client.tsx';
 
 /** Terminaux montés (un par xterm créé) : agrandir ne doit jamais en créer un autre. */
 const montages = vi.hoisted(() => ({ n: 0 }));
@@ -66,14 +66,14 @@ const ARCHIVISTE = session('arch', { profil: 'archiviste', dossier: '', objectif
 const STOCKS = session('stocks', { objectif: 'Refondre le module stocks' });
 
 const FIL: FilVue = {
-	commits: [{ hash: 'c1', dateMs: A(9, 12), message: 'mnemo: fait projets/erp-saas/Module stocks.md', fiches: ['projets/erp-saas/Module stocks.md'], session: 'stocks' }],
+	commits: [{ hash: 'c1', dateMs: A(9, 12), message: 'mnemo: fait projets/erp-saas/Module stocks.md', fiches: ['projets/erp-saas/Module stocks.md'], session: 'stocks', annulable: true, annulation: null, informations: [], autres: 0 }],
 	tronque: false,
 	aConfirmer: [],
 	montees: [],
 	modifications: [],
 };
 
-function monter(sessions: SessionVue[] = [STOCKS, ARCHIVISTE]) {
+async function monter(sessions: SessionVue[] = [STOCKS, ARCHIVISTE]) {
 	const lances: unknown[] = [];
 	const faux = creerFauxClient({
 		'/api/sessions': (_p: unknown, corps: unknown) => {
@@ -93,7 +93,7 @@ function monter(sessions: SessionVue[] = [STOCKS, ARCHIVISTE]) {
 		'/api/memoire/documents': { documents: [], aTraiter: [{ chemin: 'sources/claude-code/n.md', titre: 'Notes', document: null, date: '2026-11-22', aTraiter: true }], totalDocuments: 0, totalATraiter: 1 },
 		'/api/depot/traiter': (_p: unknown, corps: unknown) => ({ fiches: (corps as { chemins: string[] }).chemins.map((c) => `sources/${c.split('/').pop()}.md`), archiviste: 'confie' }),
 	});
-	render(<Application client={faux.client} />);
+	await rendreApplication(<Application client={faux.client} />);
 	const tiroir = document.querySelector<HTMLElement>('aside[data-ouvert][aria-label="Archiviste"]')!;
 	return { faux, lances, tiroir };
 }
@@ -118,7 +118,7 @@ function regle(fichier: string, selecteur: string): string {
 
 describe('tiroir de l’archiviste', () => {
 	it('⌥A ouvre, focus dans le terminal après 300 ms ; Échap et ⌥A dans le terminal vont à `claude` (tiroir ouvert) ; ⌥A hors terminal ferme et rend le focus', async () => {
-		const { tiroir } = monter();
+		const { tiroir } = await monter();
 		const memoire = within(screen.getByRole('navigation', { name: 'Vues' })).getByRole('button', { name: /Mémoire/ });
 		memoire.focus();
 		await act(async () => altA());
@@ -141,7 +141,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('Échap depuis un contrôle du tiroir hors terminal ferme et rend le focus à l’élément d’avant', async () => {
-		const { tiroir } = monter();
+		const { tiroir } = await monter();
 		const memoire = within(screen.getByRole('navigation', { name: 'Vues' })).getByRole('button', { name: /Mémoire/ });
 		memoire.focus();
 		await act(async () => altA());
@@ -153,7 +153,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('bouton « Archiviste » de la barre de titre l’ouvre, « Fermer » le ferme', async () => {
-		const { tiroir } = monter();
+		const { tiroir } = await monter();
 		await act(async () => fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /Archiviste/ })));
 		expect(tiroir.getAttribute('data-ouvert')).toBe('true');
 		await act(async () => fireEvent.click(within(tiroir).getByRole('button', { name: 'Fermer' })));
@@ -161,7 +161,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('tiroir minimal : ni suggestions, ni zone de dépôt visible, ni « Ce qu’il a fait pour les sessions » ; « N à faire » → Mémoire › Archiviste, tiroir fermé', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		await act(async () => altA());
 		await within(tiroir).findByLabelText('terminal arch');
 		expect(within(tiroir).queryByRole('button', { name: 'Range les documents déposés' })).toBeNull();
@@ -183,7 +183,7 @@ describe('tiroir de l’archiviste', () => {
 
 	it('activité minimale : repliée par défaut ; dépliée, les changements de la mémoire du jour ; état gardé', async () => {
 		const valeurs = stockage();
-		const { tiroir } = monter();
+		const { tiroir } = await monter();
 		await act(async () => altA());
 		const entete = within(tiroir).getByRole('button', { name: /^Activité \(1\)/ });
 		expect(entete.getAttribute('aria-expanded')).toBe('false');
@@ -198,7 +198,7 @@ describe('tiroir de l’archiviste', () => {
 		expect(valeurs.get('mnemo.archiviste.activite.depliee')).toBe('1');
 		expect(within(tiroir).getByLabelText('terminal arch')).toBeTruthy();
 		cleanup();
-		const { tiroir: autre } = monter();
+		const { tiroir: autre } = await monter();
 		await act(async () => altA());
 		expect(within(autre).getByRole('button', { name: /^Activité/ }).getAttribute('aria-expanded')).toBe('true');
 		await act(async () => fireEvent.click(within(autre).getByRole('button', { name: /^Activité/ })));
@@ -206,7 +206,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('sans archiviste vivant → « Lancer l’archiviste » → POST sessions, profil `archiviste`', async () => {
-		const { faux, lances, tiroir } = monter([STOCKS, session('vieil-arch', { profil: 'archiviste', etat: 'terminee' })]);
+		const { faux, lances, tiroir } = await monter([STOCKS, session('vieil-arch', { profil: 'archiviste', etat: 'terminee' })]);
 		await act(async () => altA());
 		expect(within(tiroir).queryByLabelText(/^terminal/)).toBeNull();
 		const lancer = within(tiroir).getByRole('button', { name: 'Lancer l\'archiviste' });
@@ -223,7 +223,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('glisser des fichiers sur le tiroir : un calque de dépôt paraît le temps du glisser ; déposé → `depot` vers le dossier choisi', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		await act(async () => altA());
 		const terminal = await within(tiroir).findByLabelText('terminal arch');
 		// un texte tiré de la page n'ouvre pas le calque
@@ -250,7 +250,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('un lot de fichiers : chacun déposé, puis une seule consigne pour les déposés (`depotTraiter`), jamais pour un refusé', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		faux.api.deposer.mockImplementation(async (vers: string) => {
 			if (vers.endsWith('cdc.pdf')) throw new ErreurApi('Le fichier « erp-saas/cdc.pdf » existe déjà : il n\'est jamais remplacé.', 409);
 			return { chemin: vers };
@@ -268,7 +268,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('fin de lot en échec : le message le dit, les documents déposés restent déposés (aucun nouvel envoi, rien d’annulé)', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		faux.api.envoyer.mockImplementation(async (chemin: string) => {
 			if (chemin === '/api/depot/traiter') throw new ErreurApi('Service arrêté', 503);
 			return undefined;
@@ -285,7 +285,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('lot sans archiviste qui tourne : « à traiter », il les recevra à son lancement', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		faux.api.envoyer.mockImplementation(async (chemin: string) => (chemin === '/api/depot/traiter' ? { fiches: ['sources/a.md', 'sources/b.md'], archiviste: 'en_attente' } : undefined));
 		await act(async () => altA());
 		const terminal = await within(tiroir).findByLabelText('terminal arch');
@@ -296,7 +296,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('dépôt par le calque ; 413 → le message exact du service ; 409 → « … existe déjà », message exact du service', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		await act(async () => altA());
 		const terminal = await within(tiroir).findByLabelText('terminal arch');
 		const deposer = async (f: File) => {
@@ -316,7 +316,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('gros fichier déjà là : la vérification préalable (sans corps) donne « existe déjà » avant tout envoi', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		const envoyes: unknown[] = [];
 		// la vraie API : vérification par `fetch`, envoi par une requête qui ne doit jamais partir
 		const api = creerApi({
@@ -341,7 +341,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('« Annuler l\'envoi » : le fichier en cours est abandonné, le reste du lot n\'est pas envoyé', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		let annule: AbortSignal | undefined;
 		faux.api.deposer.mockImplementationOnce(
 			(_vers: string, _f: Blob, _p: unknown, signal: AbortSignal) =>
@@ -365,7 +365,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('nom de fichier dangereux (« / », « \\ », contrôle, bidi) → refusé sans envoi, nom affiché échappé', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		await act(async () => altA());
 		const terminal = await within(tiroir).findByLabelText('terminal arch');
 		const deposer = async (f: File) => {
@@ -380,7 +380,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('gros fichier : progression de l\'envoi affichée puis retirée ; au-delà de 10 Go, refus sans envoi qui dit la taille', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		await act(async () => altA());
 		const terminal = await within(tiroir).findByLabelText('terminal arch');
 		const deposer = async (f: File) => {
@@ -414,7 +414,7 @@ describe('tiroir de l’archiviste', () => {
 
 	it('largeur : 560 px par défaut ; ← élargit, → rétrécit, gardée ; bornée ; double-clic revient au défaut', async () => {
 		const valeurs = stockage();
-		const { tiroir } = monter();
+		const { tiroir } = await monter();
 		await act(async () => altA());
 		const poignee = within(tiroir).getByRole('separator', { name: 'Largeur du panneau Archiviste' });
 		expect(tiroir.style.width).toBe('560px');
@@ -432,15 +432,15 @@ describe('tiroir de l’archiviste', () => {
 		expect(valeurs.has('mnemo.archiviste.largeur')).toBe(false);
 	});
 
-	it('largeur gardée relue au montage, bornée à 90 % de la fenêtre', () => {
+	it('largeur gardée relue au montage, bornée à 90 % de la fenêtre', async () => {
 		stockage().set('mnemo.archiviste.largeur', '99999');
-		const { tiroir } = monter();
+		const { tiroir } = await monter();
 		expect(tiroir.style.width).toBe(`${Math.floor(window.innerWidth * 0.9)}px`);
 	});
 
 	it('sans stockage du navigateur : 560 px, et la poignée règle quand même la largeur', async () => {
 		vi.stubGlobal('localStorage', undefined);
-		const { tiroir } = monter();
+		const { tiroir } = await monter();
 		await act(async () => altA());
 		expect(tiroir.style.width).toBe('560px');
 		await act(async () => fireEvent.keyDown(within(tiroir).getByRole('separator', { name: 'Largeur du panneau Archiviste' }), { key: 'ArrowLeft' }));
@@ -448,14 +448,14 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('archiviste « à relire » (arrêté) : « Reprendre » appelle la reprise', async () => {
-		const { faux, tiroir } = monter([STOCKS, { ...ARCHIVISTE, etat: 'a_relire', terminal: false, dialogueOuvert: false }]);
+		const { faux, tiroir } = await monter([STOCKS, { ...ARCHIVISTE, etat: 'a_relire', terminal: false, dialogueOuvert: false }]);
 		await act(async () => altA());
 		await within(tiroir).findByText('L\'archiviste s\'est arrêté.');
 		await act(async () => fireEvent.click(within(tiroir).getByRole('button', { name: 'Reprendre' })));
 		expect(faux.api.envoyer).toHaveBeenCalledWith('/api/sessions/arch/reprise', undefined);
 	});
 	it('hauteur : le terminal prend toute la hauteur restante (flex, jamais de hauteur fixe)', async () => {
-		const { tiroir } = monter();
+		const { tiroir } = await monter();
 		await act(async () => altA());
 		const zone = within(tiroir).getByLabelText('terminal arch').closest<HTMLElement>('[data-zone="terminal"]')!;
 		expect(zone).not.toBeNull();
@@ -467,7 +467,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('« Agrandir » : le même terminal en grand (aucun nouveau), focus au terminal ; « Réduire » le rend au tiroir', async () => {
-		const { faux, tiroir } = monter();
+		const { faux, tiroir } = await monter();
 		await act(async () => altA());
 		const terminal = await within(tiroir).findByLabelText('terminal arch');
 		const avant = montages.n;
@@ -497,7 +497,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('⌥⇧A agrandit (tiroir fermé : l’ouvre en grand), Échap hors terminal réduit puis ferme ; Échap et ⌥⇧A dans le terminal vont à `claude`', async () => {
-		const { tiroir } = monter();
+		const { tiroir } = await monter();
 		await act(async () => altMajA());
 		expect(tiroir.getAttribute('data-ouvert')).toBe('true');
 		expect(tiroir.getAttribute('data-agrandi')).toBe('true');
@@ -520,7 +520,7 @@ describe('tiroir de l’archiviste', () => {
 	});
 
 	it('agrandi puis fermé : rouvert, il revient à sa taille de tiroir', async () => {
-		const { tiroir } = monter();
+		const { tiroir } = await monter();
 		await act(async () => altMajA());
 		await act(async () => fireEvent.click(within(tiroir).getByRole('button', { name: 'Fermer' })));
 		expect(tiroir.getAttribute('data-ouvert')).toBe('false');

@@ -14,6 +14,7 @@ import { Interrupteur, Interrupteurs } from './champs/Interrupteurs.tsx';
 import { Nuancier } from './champs/Nuancier.tsx';
 import { Puces } from './champs/Puces.tsx';
 import c from './Cartes.module.css';
+import { InterrupteurVersion } from './InterrupteurVersion.tsx';
 
 export type Saisies = {
 	champs: readonly ChampReglageVue[];
@@ -104,6 +105,8 @@ function Champ(p: { dispose: ChampDispose; s: Saisies }): ReactNode {
 			return <Interrupteurs {...props} />;
 		case 'puces':
 			return <Puces {...props} />;
+		case 'version':
+			return <InterrupteurVersion />;
 		case 'couleur':
 			return <Nuancier {...props} />;
 		case 'choix':

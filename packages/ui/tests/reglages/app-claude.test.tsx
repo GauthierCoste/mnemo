@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErreurApi } from '../../src/client/api.ts';
 import { Application } from '../../src/composants/Application.tsx';
-import { creerFauxClient } from '../aides/faux-client.tsx';
+import { creerFauxClient, rendreApplication } from '../aides/faux-client.tsx';
 import { stockage } from '../aides/stockage.ts';
 
 // Les terminaux de la vue Sessions (restée montée) : huit xterm injecteraient ~440 Ko de CSS et réécriraient le DOM en
@@ -47,7 +47,7 @@ const REPONSES = {
 /** Ouvre Réglages › Branchements (la section par défaut de l'onglet Réglages) ; rend le faux client et le groupe App Claude. */
 async function ouvrirAppClaude(reponses: Record<string, unknown> = {}) {
 	const faux = creerFauxClient({ ...REPONSES, ...reponses });
-	render(<Application client={faux.client} />);
+	await rendreApplication(<Application client={faux.client} />);
 	const nav = screen.getByRole('navigation');
 	await act(async () => within(nav).getByRole('button', { name: /Réglages/ }).click());
 	await act(async () => screen.getByRole('tab', { name: 'Réglages' }).click());
@@ -68,7 +68,7 @@ describe('Réglages › Branchements › App Claude', () => {
 		cleanup();
 		stocke.set('mnemo.reglages.onglet', 'app-claude');
 		const faux = creerFauxClient(REPONSES);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		await act(async () => within(screen.getByRole('navigation')).getByRole('button', { name: /Réglages/ }).click());
 		expect(screen.getByRole('tab', { name: 'Réglages' }).getAttribute('aria-selected')).toBe('true');
 		expect(await screen.findByRole('region', { name: 'App Claude' })).toBeTruthy();

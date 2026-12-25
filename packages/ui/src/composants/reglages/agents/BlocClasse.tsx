@@ -14,6 +14,7 @@ import type { Textes } from '../../../langue/textes.ts';
 import { statutDuMoteur } from '../../../moteurs/circuit.ts';
 import { couleurFournisseur } from '../../../moteurs/fournisseurs.ts';
 import { LogoMoteur } from '../../../moteurs/logos.tsx';
+import { useAffichage } from '../../../version/version.tsx';
 import f from '../champs/Saisie.module.css';
 import s from './Agents.module.css';
 import { Bloc } from './Bloc.tsx';
@@ -28,17 +29,18 @@ function etatDe(m: MoteurVue | undefined, chargement: boolean, t: TextesClasse):
 }
 
 /** Pourquoi la carte d'un moteur est verrouillée ; null : il se choisit. */
-function verrouDe(id: IdMoteur, agent: string, enregistre: IdMoteur, m: MoteurVue | undefined, t: TextesClasse): string | null {
+function verrouDe(id: IdMoteur, agent: string, enregistre: IdMoteur, m: MoteurVue | undefined, t: TextesClasse, lieu: string): string | null {
 	if (agent === PROFIL_ARCHIVISTE && id !== 'claude-code') return t.reserveArchiviste;
 	if (id === enregistre || m?.poste === undefined) return null;
 	const statut = statutDuMoteur(m).cle;
-	if (statut === 'a-lier') return t.aLier(m.nom);
+	if (statut === 'a-lier') return t.aLier(m.nom, lieu);
 	if (statut === 'pas-installe' && !m.manuel) return t.pasInstalle;
 	return null;
 }
 
 export function BlocClasse(p: { agent: string; moteur: IdMoteur; moteurEnregistre: IdMoteur; modele: string; surMoteur(m: IdMoteur): void; surModele(m: string): void }): ReactNode {
 	const t = useTextes().agents.classe;
+	const lieu = useAffichage().reglagesAvances ? t.lieuMoteurs.avances : t.lieuMoteurs.simples;
 	const leger = useMoteurs();
 	const poste = useMoteurs(true);
 	const moteurs = poste.donnees?.moteurs ?? leger.donnees?.moteurs ?? [];
@@ -58,7 +60,7 @@ export function BlocClasse(p: { agent: string; moteur: IdMoteur; moteurEnregistr
 			<div role="radiogroup" aria-label={t.titre} className={s.classes}>
 				{IDS_MOTEURS.map((m) => {
 					const vue = moteurs.find((x) => x.id === m);
-					const verrou = verrouDe(m, p.agent, p.moteurEnregistre, vue, t);
+					const verrou = verrouDe(m, p.agent, p.moteurEnregistre, vue, t, lieu);
 					return (
 						<button
 							key={m}
@@ -96,7 +98,7 @@ export function BlocClasse(p: { agent: string; moteur: IdMoteur; moteurEnregistr
 					{choisi.manuel
 						? t.manqueManuel(nom)
 						: t.manqueRefuse(nom)}{' '}
-					{t.etatDetaille}
+					{t.etatDetaille(lieu)}
 				</p>
 			)}
 

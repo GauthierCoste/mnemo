@@ -9,10 +9,24 @@ export const coquille: Forme<typeof fr> = {
 	vues: {
 		navigation: 'Views',
 		sessions: 'Sessions',
+		agents: 'Agents',
 		memoire: 'Memory',
 		reglages: 'Settings',
 		pastilleSessions: (n) => `${n} ${pluriel('en', n, { un: 'session is', autre: 'sessions are' })} waiting for a reply`,
 		pastilleMemoire: (n) => `${n} ${pluriel('en', n, { un: 'item', autre: 'items' })} to do (Memory › Archivist)`,
+	},
+	version: {
+		titre: 'A simplified version is available.',
+		detail: 'Sessions, agents and memory, without the advanced settings.',
+		archiviste: 'In it, agents write to memory without asking; every write can be undone. This choice can be changed in Settings.',
+		essayer: 'Try it',
+		garder: 'Keep the full version',
+		echec: (motif) => `Version not saved: ${motif}`,
+		complete: 'Full version',
+		completeAide: 'Turn off for the simplified version: sessions, agents and memory. In it, agents write without asking.',
+		simplifieeAide: 'Adds the Archivist, training, quotas and every setting.',
+		passerSimplifiee: 'Switch to the simplified version',
+		passerComplete: 'Switch to the full version',
 	},
 	bandeauConnexion: 'Service stopped, reconnecting…',
 	barreStatut: {
@@ -64,6 +78,7 @@ export const coquille: Forme<typeof fr> = {
 		noteReranker: 'Reranker score',
 		page: (page) => `, p. ${page}`,
 		genres: {
+			commande: 'Command',
 			session: 'Session',
 			archiviste: 'Archivist',
 			fiche: 'Note',

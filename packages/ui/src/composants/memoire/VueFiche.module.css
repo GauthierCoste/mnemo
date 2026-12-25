@@ -5,27 +5,54 @@
 	min-width: 0;
 }
 
-/* Colonne de lecture alignée à gauche (pas centrée dans la largeur). */
+/* Colonne de lecture alignée à gauche (pas centrée dans la largeur) ; le chemin et ses gestes prennent toute la largeur. */
 .in {
-	max-width: 720px;
 	margin: 0;
 	padding: 0 32px;
 }
 
+.in > :not(.crumb) {
+	max-width: 656px;
+}
+
 .crumb {
 	font: 12px var(--mono);
-	color: var(--dim);
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 10px;
 }
 
-.chemin {
-	overflow-wrap: anywhere;
+/* confirmation d'une injection : sous la rangée, qui reste sur une ligne */
+.crumb:has([role='status']) {
+	padding-bottom: 26px;
 }
 
-.espace {
-	flex: 1;
+.crumb [role='status'] {
+	position: absolute;
+	bottom: 0;
+	right: 0;
+}
+
+.crumb button {
+	font-family: var(--sans);
+	white-space: nowrap;
+}
+
+.chemin {
+	color: var(--dim);
+	min-width: 80px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.crumb > :not(.chemin) {
+	flex: none;
+}
+
+.crumb > .dernierAGauche {
+	margin-right: auto;
 }
 
 .note h1 {

@@ -3,7 +3,7 @@ import type { SessionVue } from '@mnemo/contrat';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Application } from '../../src/composants/Application.tsx';
-import { creerFauxClient } from '../aides/faux-client.tsx';
+import { creerFauxClient, rendreApplication } from '../aides/faux-client.tsx';
 
 // Terminal simulé : le tiroir de l'archiviste ouvert n'instancie pas xterm.
 vi.mock('../../src/terminal/Terminal.tsx', () => ({ Terminal: (p: { session: string }) => <textarea aria-label={`terminal ${p.session}`} readOnly /> }));
@@ -23,9 +23,9 @@ const REPONSES = {
 };
 
 describe('Application', () => {
-	it('barre de titre sans faux boutons de fenêtre', () => {
+	it('barre de titre sans faux boutons de fenêtre', async () => {
 		const faux = creerFauxClient(REPONSES);
-		const { container } = render(<Application client={faux.client} />);
+		const { container } = await rendreApplication(<Application client={faux.client} />);
 		const titre = container.querySelector('header')!;
 		expect(titre.querySelectorAll('i')).toHaveLength(0);
 		const logo = within(titre).getByRole('img', { name: 'Mnemo' });
@@ -43,7 +43,7 @@ describe('Application', () => {
 
 	it('avec un client → navigation (Sessions, Mémoire ; plus de Fil), pastille « 2 » quand deux sessions attendent, éléments à faire sur Mémoire', async () => {
 		const faux = creerFauxClient(REPONSES);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		const nav = screen.getByRole('navigation');
 		expect(within(nav).getByRole('button', { name: /Sessions/ })).toBeTruthy();
 		expect(within(nav).getByRole('button', { name: /Mémoire/ })).toBeTruthy();
@@ -60,7 +60,7 @@ describe('Application', () => {
 
 	it('l’archiviste qui attend une réponse (dialogue ouvert) : signalé sur son bouton (pouls en couleur d’avertissement, sans texte) et dans son tiroir ; au repos après un arrêt, non', async () => {
 		const faux = creerFauxClient(REPONSES);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		const bouton = screen.getByRole('button', { name: /Archiviste/ });
 		// son avatar sur le bouton, à la place d'un simple point
 		expect(bouton.querySelector('svg')).not.toBeNull();
@@ -83,7 +83,7 @@ describe('Application', () => {
 
 	it('connexion en reconnexion → bandeau ; jeton refusé → écran du jeton', async () => {
 		const faux = creerFauxClient(REPONSES);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		await act(async () => faux.connexion.passerA('reconnexion'));
 		expect(screen.getByText(/Service arrêté — reconnexion/)).toBeTruthy();
 		await act(async () => faux.connexion.passerA('ouverte'));
@@ -94,14 +94,14 @@ describe('Application', () => {
 
 	it('401 de l’API → écran du jeton', async () => {
 		const faux = creerFauxClient(REPONSES);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		await act(async () => faux.refuserJeton());
 		expect(screen.getByText(/Jeton absent ou périmé/)).toBeTruthy();
 	});
 
 	it('navigation entre les vues et raccourcis ⌥A / Échap', async () => {
 		const faux = creerFauxClient(REPONSES);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		const nav = screen.getByRole('navigation');
 		const memoire = within(nav).getByRole('button', { name: /Mémoire/ });
 		await act(async () => memoire.click());
@@ -120,7 +120,7 @@ describe('Application', () => {
 
 	it('⌥, depuis un champ : rien (le caractère s’écrit) ; depuis la page : Réglages ; ⌘K depuis un champ : palette', async () => {
 		const faux = creerFauxClient(REPONSES);
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		const vue = () => screen.getByRole('main').getAttribute('data-vue');
 		const champ = document.createElement('input');
 		document.body.append(champ);

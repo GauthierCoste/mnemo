@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTextes } from '../../../langue/langue.tsx';
 import type { Textes } from '../../../langue/textes.ts';
 import { basculer, basculerSkill, compterEquipement, retient } from '../../../reglages/equipement.ts';
+import { useAffichage } from '../../../version/version.tsx';
 import { Bascule } from '../../commun/Bascule.tsx';
 import s from './Agents.module.css';
 import { Bloc } from './Bloc.tsx';
@@ -81,6 +82,7 @@ export function BlocEquipement(p: {
 	const d = p.detail;
 	const id = useId();
 	const t = useTextes().agents.equipement;
+	const { equipementAvance } = useAffichage();
 	const inventaire = useRef<HTMLUListElement>(null);
 	const { focus, surFocusFait } = p;
 	useEffect(() => {
@@ -93,7 +95,8 @@ export function BlocEquipement(p: {
 		surFocusFait();
 	}, [focus, d, surFocusFait]);
 	const { skills, plugins } = compterEquipement(e, d);
-	const n = skills + plugins;
+	const n = skills + (equipementAvance ? plugins : 0);
+	const pluginsMontres = equipementAvance ? d.pluginsInstalles : [];
 	const disponibles = d.skillsMemoireDisponibles.map((x) => x.nom);
 	const ordrePlugins = d.pluginsInstalles.map((x) => x.id);
 	const installes = new Set(ordrePlugins);
@@ -103,7 +106,7 @@ export function BlocEquipement(p: {
 	const raisonPlugins = { id: `${id}-plugins`, texte: t.raisonPlugins };
 	const icone = (x: SkillVue) => x.icone ?? ICONE_SKILL;
 	return (
-		<Bloc titre={t.titre} sous={t.sous(n)}>
+		<Bloc titre={t.titre} sous={equipementAvance ? t.sous(n) : t.sousSkills(n)}>
 			<div className={s.toutes}>
 				<Bascule actif={e.skillsMemoire === 'tous'} surChangement={(actif) => p.surChange({ skillsMemoire: actif ? 'tous' : [...disponibles] })}>
 					{t.toutes}
@@ -135,7 +138,7 @@ export function BlocEquipement(p: {
 						{...(x.origine !== undefined ? { surEditer: () => p.surEditerSkill(x.nom, null) } : {})}
 					/>
 				))}
-				{d.pluginsInstalles.map((x) => (
+				{pluginsMontres.map((x) => (
 					<Case
 						key={`plugin:${x.id}`}
 						icone={ICONE_PLUGIN}
@@ -147,7 +150,8 @@ export function BlocEquipement(p: {
 						surBascule={() => p.surChange({ plugins: basculer(e.plugins, x.id, !e.plugins.includes(x.id), ordrePlugins) })}
 					/>
 				))}
-				{!sansPlugins &&
+				{equipementAvance &&
+					!sansPlugins &&
 					absents.map((x) => (
 						<Case
 							key={`absent:${x}`}
@@ -174,7 +178,7 @@ export function BlocEquipement(p: {
 					{t.skillsAgentEquipees}
 				</p>
 			)}
-			{sansPlugins && d.pluginsInstalles.length > 0 && (
+			{sansPlugins && pluginsMontres.length > 0 && (
 				<p id={raisonPlugins.id} className={s.effet}>
 					{raisonPlugins.texte}
 				</p>

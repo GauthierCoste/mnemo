@@ -14,7 +14,8 @@
 	min-height: 0;
 	display: flex;
 	position: relative;
-	overflow: hidden;
+	/* `hidden` laisse défiler vers le tiroir fermé, rangé hors de l'écran, quand un élément est amené à la vue */
+	overflow: clip;
 }
 
 .vue {
@@ -24,9 +25,23 @@
 	display: grid;
 }
 
+/* focus posé par le code après un changement de version : rien à activer ici */
+.vue:focus-visible {
+	outline: none;
+}
+
 .vue > * {
 	min-height: 0;
 	min-width: 0;
+}
+
+/* `Agents` mesure son conteneur pour passer sur une colonne. */
+.agents {
+	display: flex;
+	min-width: 0;
+	min-height: 0;
+	background: var(--s1);
+	container-type: inline-size;
 }
 
 /* App de bureau : la fenêtre macOS fournit le cadre, l'arrondi et l'ombre (styles/coquille.css). */

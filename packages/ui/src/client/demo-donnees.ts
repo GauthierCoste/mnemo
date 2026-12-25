@@ -5,7 +5,7 @@
  */
 import { ACCENT_PAR_DEFAUT, PROFIL_ARCHIVISTE, PROFIL_TRAVAIL } from '@mnemo/commun';
 import type { IdMoteur } from '@mnemo/commun';
-import type { ChampReglageVue, EtatSessionVue, RaisonCarteVue } from '@mnemo/contrat';
+import type { ChampReglageVue, EtatSessionVue, FilVue, RaisonCarteVue } from '@mnemo/contrat';
 
 /** Dossier des projets dans la mémoire fictive de la démo : la position d'une session de démo est `<ce dossier>/<dossier>`. */
 export const DOSSIER_DES_PROJETS_DEMO = 'projets';
@@ -834,6 +834,13 @@ export const COMMITS_DEMO: [string, string, string[], number | null][] = [
 	['11:42', 'mnemo: information projets/api-facturation/Dépôt SFTP.md', ['projets/api-facturation/Dépôt SFTP.md'], 7],
 ];
 
+/** Ce que les écritures de COMMITS_DEMO ont changé, par message. */
+export const INFORMATIONS_DEMO: Record<string, FilVue['commits'][number]['informations']> = {
+	'mnemo: information projets/erp-saas/Module stocks.md': [{ geste: 'ajoutee', texte: "Un mouvement de stock ne se modifie pas : il se corrige par un mouvement inverse." }],
+	'mnemo: information personnes/Marc Lefèvre.md': [{ geste: 'ajoutee', texte: 'Marc Lefèvre valide les règles de gestion des stocks.' }],
+	'mnemo: information projets/api-facturation/Dépôt SFTP.md': [{ geste: 'modifiee', texte: 'Le dépôt des factures se fait chaque nuit à 2 h.' }],
+};
+
 /** Fichiers déjà présents dans le dossier de démonstration : un dépôt du même chemin est refusé (409). */
 export const FICHIERS_EXISTANTS_DEMO = ['erp-saas/docs/cdc-stocks-v2.pdf', 'erp-saas/docs/cr-atelier-12-11.docx'];
 
@@ -1025,6 +1032,16 @@ export const REGLAGES_DEMO: ChampReglageVue[] = [
 	{ cle: 'memoire.fiabilite_inconnue', groupe: 'memoire', libelle: 'Fiabilité : Source inconnue', explication: 'Fiabilité d’une information de source « inconnue ».', genre: 'decimal', defaut: 0.3, valeur: 0.3, min: 0, max: 1, effet: 'immediat' },
 	{ cle: 'modeles.inactiviteMinutes', groupe: 'modeles', libelle: 'Arrêt pour inactivité', explication: 'Les modèles locaux s’arrêtent après ce temps sans requête, que le service tourne ou non ; le prochain usage les relance. Partagés par toute la machine, ils gardent le délai du dossier qui les a démarrés.', genre: 'entier', defaut: 15, valeur: 15, min: 1, max: 240, unite: 'minutes', effet: 'modeles' },
 	{
+		cle: 'archiviste.demander',
+		groupe: 'archiviste',
+		libelle: 'Demander avant d’écrire',
+		explication: 'Les écritures sensibles des agents (information déduite, à enjeu, fusion, suppression) attendent une validation. Éteint : elles s’écrivent seules et s’annulent depuis « Appris ».',
+		genre: 'booleen',
+		defaut: true,
+		valeur: true,
+		effet: 'immediat',
+	},
+	{
 		cle: 'archiviste.typesAConfirmer',
 		groupe: 'archiviste',
 		libelle: 'Types de fiche à confirmer',
@@ -1058,7 +1075,22 @@ export const REGLAGES_DEMO: ChampReglageVue[] = [
 			{ valeur: 'en', libelle: 'en' },
 		],
 		effet: 'immediat',
+	},	{
+		cle: 'interface.version',
+		groupe: 'interface',
+		libelle: 'Version de l’interface',
+		explication: 'Version simplifiée (sessions, agents, mémoire) ou complète ; « a_choisir » affiche la complète et propose la simplifiée.',
+		genre: 'choix',
+		defaut: 'a_choisir',
+		valeur: 'complete',
+		choix: [
+			{ valeur: 'a_choisir', libelle: 'a_choisir' },
+			{ valeur: 'simplifiee', libelle: 'simplifiee' },
+			{ valeur: 'complete', libelle: 'complete' },
+		],
+		effet: 'immediat',
 	},
+
 	{ cle: 'service.port', groupe: 'service', libelle: 'Port du service', explication: 'Port local de l’interface ; le changer change son adresse (favori, application installée, lanceur).', genre: 'entier', defaut: 4747, valeur: 4747, min: 1024, max: 65535, effet: 'service' },
 	{
 		cle: 'service.navigateur',

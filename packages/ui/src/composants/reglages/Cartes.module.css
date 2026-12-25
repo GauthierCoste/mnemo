@@ -317,6 +317,14 @@
 }
 
 /* ---------- interrupteurs et lignes de choix : libellé à gauche, commande à droite ---------- */
+.blocNuancier {
+	padding: 0 0 10px;
+}
+
+.libelleNuancier {
+	margin: 0 0 8px;
+}
+
 .bascule {
 	display: flex;
 	align-items: center;

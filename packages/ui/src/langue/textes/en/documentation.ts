@@ -127,6 +127,7 @@ export const documentation: Forme<typeof fr> = {
 			def('Profile', `\`${PROFIL_ARCHIVISTE}\`, Claude Code, in \`_mnemo/\` (root via \`--add-dir\`).`),
 			def('Role', 'sources (`extraire_source`), cleanup (`diagnostiquer`, `entretenir`, `deplacer`).'),
 			def('Skills', `\`_mnemo/${DOSSIERS_FIXES.profils}/${PROFIL_ARCHIVISTE}/${DOSSIERS_FIXES.skills}/\`: \`emails\`, \`specs\`, \`comptes-rendus\`, \`menage\`.`),
+			def('Ask before writing', '`archiviste.demander` (Settings › Memory › Confidence). Off, or in the simplified version: sensitive writes are applied, except against a fact stated by the user; every write can be undone.'),
 			def('Without confirmation', 'types turned on (Settings › Memory › Confidence).'),
 			def('To decide', 'facts to confirm, promotions, batches (`proposer_lot`).'),
 		],

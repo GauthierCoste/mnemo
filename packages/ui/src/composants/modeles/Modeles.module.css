@@ -150,6 +150,7 @@
 	flex-direction: column;
 	width: 370px;
 	max-width: calc(100vw - 32px);
+	max-height: calc(100vh - 16px);
 	padding: 6px;
 	background: var(--s2);
 	border: 1px solid var(--bd2);
@@ -162,6 +163,8 @@
 }
 
 .items {
+	min-height: 0;
+	overflow-y: auto;
 	display: flex;
 	flex-direction: column;
 }

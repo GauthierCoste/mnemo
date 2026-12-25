@@ -12,6 +12,7 @@ import { nomDuMoteur } from '../../../moteurs/noms.ts';
 import { hooksProfil } from '../../../profils/hooks.ts';
 import { annonceDeLAgent, etiquetteDuProfil, modeleDuProfil, montrePlugins, texteHooks, type EtatMoteurAgent as Etat } from '../../../sessions/agents.ts';
 import { useTextes } from '../../../langue/langue.tsx';
+import { useAffichage } from '../../../version/version.tsx';
 import { EtatMoteurAgent } from './EtatMoteurAgent.tsx';
 import s from './FicheAgent.module.css';
 
@@ -20,6 +21,7 @@ type Props = { profil: ProfilVue; moteur: MoteurVue | undefined; etat: Etat; ver
 export function FicheAgent(p: Props): ReactNode {
 	const textes = useTextes();
 	const ts = textes.sessions;
+	const { equipementAvance } = useAffichage();
 	const t = ts.nouvelle;
 	const a = p.profil;
 	const nomMoteur = p.moteur?.nom ?? nomDuMoteur(a.moteur);
@@ -60,12 +62,14 @@ export function FicheAgent(p: Props): ReactNode {
 				<li>
 					<b>{skills}</b> {t.skills(skills)}
 				</li>
-				{montrePlugins(a) && (
+				{equipementAvance && montrePlugins(a) && (
 					<li>
 						<b>{plugins}</b> {t.plugins(plugins)}
 					</li>
 				)}
-				<li title={hooksProfil(textes.agents.hooks).filter((h) => hooks.includes(h.cle)).map((h) => ts.nouvelle.hookEtDetail(h.libelle, h.detail)).join('\n')}>{t.hooks(texteHooks(hooks, ts, textes.agents.hooks))}</li>
+				{equipementAvance && (
+					<li title={hooksProfil(textes.agents.hooks).filter((h) => hooks.includes(h.cle)).map((h) => ts.nouvelle.hookEtDetail(h.libelle, h.detail)).join('\n')}>{t.hooks(texteHooks(hooks, ts, textes.agents.hooks))}</li>
+				)}
 			</ul>
 			<EtatMoteurAgent key={a.moteur} id={a.moteur} moteur={nomMoteur} etat={p.etat} verification={p.verification} idRaison={p.idRaison} surVoirReglages={p.surVoirReglages} />
 		</div>

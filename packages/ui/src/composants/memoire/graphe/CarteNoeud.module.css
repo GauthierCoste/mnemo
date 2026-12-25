@@ -56,6 +56,12 @@
 	margin-top: var(--esp-3);
 }
 
+.gestes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--esp-2);
+}
+
 .liste {
 	display: flex;
 	flex-direction: column;

@@ -5,6 +5,7 @@
  * item désactivé (`aria-disabled`) compris.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import s from './Modeles.module.css';
 
 /** Écart gardé entre le menu et le bord de la fenêtre. */
@@ -49,7 +50,8 @@ export function MenuModeles(p: {
 		if (!ouvert) return;
 		(items().find((i) => i.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
 		const ailleurs = (e: MouseEvent) => {
-			if (!racine.current?.contains(e.target as Node | null)) fermer(false);
+			const cible = e.target as Node | null;
+			if (!racine.current?.contains(cible) && !panneau.current?.contains(cible)) fermer(false);
 		};
 		document.addEventListener('mousedown', ailleurs);
 		return () => document.removeEventListener('mousedown', ailleurs);
@@ -59,7 +61,9 @@ export function MenuModeles(p: {
 			<button ref={bouton} type="button" className={p.classeBouton} title={p.titre} aria-label={p.libelle} aria-haspopup="menu" aria-expanded={ouvert} onClick={() => (ouvert ? fermer(false) : ouvrir())}>
 				{p.contenuBouton}
 			</button>
-			{ouvert && (
+			{/* hors de la carte qui le contient : un `backdrop-filter` ou un défilement y décalerait ou couperait le menu */}
+			{ouvert &&
+				createPortal(
 				<div
 					ref={panneau}
 					className={s.menu}
@@ -85,7 +89,8 @@ export function MenuModeles(p: {
 						{p.children(fermer)}
 					</div>
 					{p.pied}
-				</div>
+				</div>,
+				document.body,
 			)}
 		</div>
 	);

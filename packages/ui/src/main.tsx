@@ -1,4 +1,4 @@
-import { estChoixLangue } from '@mnemo/commun';
+import { estChoixLangue, estVersionInterface } from '@mnemo/commun';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Client } from './client/contexte.tsx';
@@ -46,7 +46,9 @@ async function creerClient(): Promise<{ client: Client | null; depart?: Depart; 
 		const volume = parametres.get('volume') === '1' ? { volume: true } : {};
 		const langue = parametres.get('langue');
 		const departLangue = estChoixLangue(langue) ? { langue } : {};
-		return { client: creerClientDemo({ ...conflit, ...classement, ...departEntrainement, ...departLangue, ...volume, ...(modeles !== null ? { modeles } : {}) }), ...(avecEnPlus ? { depart: avecEnPlus } : {}) };
+		const version = parametres.get('version');
+		const departVersion = estVersionInterface(version) ? { version } : {};
+		return { client: creerClientDemo({ ...conflit, ...classement, ...departEntrainement, ...departLangue, ...departVersion, ...volume, ...(modeles !== null ? { modeles } : {}) }), ...(avecEnPlus ? { depart: avecEnPlus } : {}) };
 	}
 	// le jeton de la première ouverture : rangé dans le stockage de cette origine ; la session demandée (`#session=<id>`,
 	// seule ou avec le jeton) : ouverte une fois la liste reçue ; le fragment est retiré de l'adresse tout de suite
@@ -66,13 +68,13 @@ const FICHE_DEMO = 'projets/erp-saas/Module stocks.md';
  * fiche par une « autre fenêtre » 2,5 s après le départ (avis de conflit, 409 à l'enregistrement) ; `&archiviste=1` ouvre
  * le tiroir de l'archiviste, `&palette=<texte>` la palette avec ce texte ; `&modeles=<état>` l'état des modèles locaux
  * (`veille`, `chargement`, `prets`, `vectorisation`, `recherche`, `sens`, `coupes`, `echec`, ou `anime`) ; `&entrainement=`
- * le départ de Mémoire › Entraîner (`vide`, `sansjuge`, `volume`, `calibre`, `accepte`) ; `&langue=en` (ou `fr`) la langue de l'interface ; `&volume=1` quelques centaines de fiches en plus ; pour les captures.
+ * le départ de Mémoire › Entraîner (`vide`, `sansjuge`, `volume`, `calibre`, `accepte`) ; `&langue=en` (ou `fr`) la langue de l'interface ; `&version=simplifiee` (ou `a_choisir`) sa version ; `&volume=1` quelques centaines de fiches en plus ; pour les captures.
  */
 function departDemo(vue: string | null, zoom: number, fiche: string | null, edition: boolean): { depart?: Depart } {
 	const enGrand = zoom > 0 ? { zoom } : {};
 	if (fiche !== null) return { depart: { vue: 'memoire', ongletMemoire: 'fichiers', fiche, edition, ...enGrand } };
-	if (vue === 'graphe' || vue === 'fichiers' || vue === 'archiviste' || vue === 'entrainer') return { depart: { vue: 'memoire', ongletMemoire: vue, ...enGrand } };
-	if (vue === 'sessions' || vue === 'memoire' || vue === 'reglages') return { depart: { vue, ...enGrand } };
+	if (vue === 'graphe' || vue === 'fichiers' || vue === 'archiviste' || vue === 'entrainer' || vue === 'appris') return { depart: { vue: 'memoire', ongletMemoire: vue, ...enGrand } };
+	if (vue === 'sessions' || vue === 'agents' || vue === 'memoire' || vue === 'reglages') return { depart: { vue, ...enGrand } };
 	return zoom > 0 ? { depart: { vue: 'sessions', zoom } } : {};
 }
 

@@ -299,6 +299,11 @@
 	margin: 0;
 }
 
+.avertissement {
+	margin: 0;
+	color: var(--amber);
+}
+
 .avertissements {
 	margin: 0;
 	padding: var(--esp-3) var(--esp-3) var(--esp-3) 28px;

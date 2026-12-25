@@ -130,6 +130,7 @@ export const documentation = {
 			def('Profil', `\`${PROFIL_ARCHIVISTE}\`, Claude Code, dans \`_mnemo/\` (racine en \`--add-dir\`).`),
 			def('Rôle', 'sources (`extraire_source`), ménage (`diagnostiquer`, `entretenir`, `deplacer`).'),
 			def('Skills', `\`_mnemo/${DOSSIERS_FIXES.profils}/${PROFIL_ARCHIVISTE}/${DOSSIERS_FIXES.skills}/\` : \`emails\`, \`specs\`, \`comptes-rendus\`, \`menage\`.`),
+			def('Demander avant d’écrire', '`archiviste.demander` (Réglages › Mémoire › Confiance). Éteint, ou en version simplifiée : les écritures sensibles s’appliquent, sauf contre une information dite par l’utilisateur ; chaque écriture s’annule.'),
 			def('Sans confirmation', 'types allumés (Réglages › Mémoire › Confiance).'),
 			def('À arbitrer', 'faits à confirmer, montées, lots (`proposer_lot`).'),
 		],

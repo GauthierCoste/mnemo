@@ -8,10 +8,24 @@ export const coquille = {
 	vues: {
 		navigation: 'Vues',
 		sessions: 'Sessions',
+		agents: 'Agents',
 		memoire: 'Mémoire',
 		reglages: 'Réglages',
 		pastilleSessions: (n: number): string => `${n} sessions attendent une réponse`,
 		pastilleMemoire: (n: number): string => `${n} éléments à faire (Mémoire › Archiviste)`,
+	},
+	version: {
+		titre: 'Une version simplifiée est disponible.',
+		detail: 'Sessions, agents et mémoire, sans les réglages avancés.',
+		archiviste: 'Les agents y écrivent dans la mémoire sans demander ; chaque écriture s’annule. Ce choix se change dans Réglages.',
+		essayer: 'Essayer',
+		garder: 'Garder la version complète',
+		echec: (motif: string): string => `Version non enregistrée : ${motif}`,
+		complete: 'Version complète',
+		completeAide: 'Éteindre pour la version simplifiée : sessions, agents et mémoire. Les agents y écrivent sans demander.',
+		simplifieeAide: 'Ajoute l’Archiviste, l’entraînement, les quotas et tous les réglages.',
+		passerSimplifiee: 'Passer à la version simplifiée',
+		passerComplete: 'Passer à la version complète',
 	},
 	bandeauConnexion: 'Service arrêté — reconnexion…',
 	barreStatut: {
@@ -63,6 +77,7 @@ export const coquille = {
 		noteReranker: 'Note du reranker',
 		page: (page: number): string => `, p. ${page}`,
 		genres: {
+			commande: 'Commande',
 			session: 'Session',
 			archiviste: 'Archiviste',
 			fiche: 'Fiche',

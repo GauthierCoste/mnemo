@@ -7,12 +7,12 @@ import { useState, type ReactNode, type RefObject, type SyntheticEvent } from 'r
 import type { Disposition } from '../../../graphe/disposition.ts';
 import { DENSITES_ETIQUETTES, nomDeRelation, type GraphePrepare, type ModeCouleur, type ModeTaille } from '../../../graphe/donnees.ts';
 import { useTextes } from '../../../langue/langue.tsx';
-import { PLAFOND_FICHES } from '../../../graphe/plafond.ts';
 import { Bascule } from '../../commun/Bascule.tsx';
 import { Bouton } from '../../commun/Bouton.tsx';
 import { cx } from '../../commun/classes.ts';
 import s from './PilotageGraphe.module.css';
 import { RechercheGraphe, type FiltresRecherche, type Recherche } from './RechercheGraphe.tsx';
+import { SelecteurBranche } from './SelecteurBranche.tsx';
 
 /** Blocs repliés ou ouverts, gardés par visiteur. */
 export const CLE_BLOCS = 'mnemo.graphe.blocs';
@@ -138,16 +138,7 @@ export function PilotageGraphe(p: {
 				<summary className={s.titre}>{t.arbre}</summary>
 				<label className={s.champ}>
 					<span className={s.lbl}>{t.branche}</span>
-					<select value={p.branche} onChange={(e) => p.surBranche(e.target.value)}>
-						<option value="" disabled={p.grande}>
-							{t.toutLeCoffre}
-						</option>
-						{graphe.branches.map(([branche, fiches]) => (
-							<option key={branche} value={branche} disabled={p.grande && fiches > PLAFOND_FICHES}>
-								{`${'  '.repeat(branche.split('/').length - 1)}${t.optionBranche(branche.split('/').pop() ?? branche, fiches)}`}
-							</option>
-						))}
-					</select>
+					<SelecteurBranche graphe={graphe} branche={p.branche} grande={p.grande} surBranche={p.surBranche} />
 				</label>
 			</details>
 

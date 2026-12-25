@@ -1,14 +1,12 @@
 import type { ReactNode } from 'react';
-import { useTextes } from '../langue/langue.tsx';
 import s from './BandeauConnexion.module.css';
 
-/** Bandeau affiché tant que la connexion au service est coupée. */
-export function BandeauConnexion(): ReactNode {
-	const t = useTextes();
+/** Bandeau d'une panne en cours : connexion au service coupée, terminaux indisponibles. */
+export function BandeauConnexion(p: { children: ReactNode }): ReactNode {
 	return (
 		<div className={s.bandeau} role="status">
 			<span className={s.point} aria-hidden="true" />
-			{t.coquille.bandeauConnexion}
+			{p.children}
 		</div>
 	);
 }

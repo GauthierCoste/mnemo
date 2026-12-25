@@ -36,6 +36,7 @@ import {
 import { brancheContenant, brancheDeDepart, depasseLePlafond, PLAFOND_FICHES } from '../../../graphe/plafond.ts';
 import { creerSceneGraphe, type SceneGraphe } from '../../../graphe/scene.ts';
 import { useTextes } from '../../../langue/langue.tsx';
+import { useAffichage } from '../../../version/version.tsx';
 import type { Textes } from '../../../langue/textes.ts';
 import { useSurAction } from '../../../navigation.tsx';
 import { origineDeLaTouche } from '../../../raccourcis.ts';
@@ -44,6 +45,7 @@ import { CarteNoeud } from './CarteNoeud.tsx';
 import s from './Graphe3D.module.css';
 import { LegendeGraphe } from './LegendeGraphe.tsx';
 import { PilotageGraphe } from './PilotageGraphe.tsx';
+import { SelecteurBranche } from './SelecteurBranche.tsx';
 import type { FiltresRecherche, Recherche } from './RechercheGraphe.tsx';
 
 export const CLE_DENSITE = 'mnemo.graphe.densite';
@@ -70,8 +72,10 @@ function toucheLibre(e: KeyboardEvent): boolean {
 
 const AUCUN_FILTRE: FiltresRecherche = { etat: '', categorie: '', liens: '' };
 
-export function Graphe3D(p: { visible: boolean }): ReactNode {
+/** `surSelection` : la fiche choisie dans le graphe (null : aucune). */
+export function Graphe3D(p: { visible: boolean; surSelection?(chemin: string | null): void }): ReactNode {
 	const t = useTextes().memoire.graphe;
+	const { outilsDuGraphe } = useAffichage();
 	// lu par la bulle des liens, posée une fois avec la scène
 	const textesCourants = useRef(t);
 	textesCourants.current = t;
@@ -104,6 +108,10 @@ export function Graphe3D(p: { visible: boolean }): ReactNode {
 	const [epingles, setEpingles] = useState(0);
 	const [texte, setTexte] = useState('');
 	const [filtres, setFiltres] = useState<FiltresRecherche>(AUCUN_FILTRE);
+
+	const { surSelection } = p;
+	const cheminChoisi = selection?.chemin ?? null;
+	useEffect(() => surSelection?.(cheminChoisi), [surSelection, cheminChoisi]);
 
 	const choix: Choix = useMemo(() => ({ legende: legendesChoisies, notions: new Set<string>() }), [legendesChoisies]);
 
@@ -440,44 +448,55 @@ export function Graphe3D(p: { visible: boolean }): ReactNode {
 			)}
 			{!panne && graphe && lecture && (
 				<>
-					<PilotageGraphe
-						graphe={graphe}
-						avis={avis}
-						grande={grande}
-						recherche={recherche}
-						texte={texte}
-						filtres={filtres}
-						saisie={saisie}
-						surTexte={setTexte}
-						surFiltres={setFiltres}
-						surEffacer={effacerRecherche}
-						surResultat={(noeud) => selectionner(noeud, true)}
-						disposition={disposition}
-						surDisposition={changerDisposition}
-						modeCouleur={modeCouleur}
-						surModeCouleur={(mode) => {
-							setLegendesChoisies(new Set());
-							setModeCouleur(mode);
-						}}
-						modeTaille={modeTaille}
-						surModeTaille={setModeTaille}
-						branche={branche}
-						surBranche={setBranche}
-						relationsMasquees={relationsMasquees}
-						surRelation={(relation) => setRelationsMasquees((m) => basculer(m, relation))}
-						liensCasses={liensCasses}
-						surLiensCasses={setLiensCasses}
-						rotation={rotation}
-						surRotation={setRotation}
-						densite={densite}
-						surDensite={setDensite}
-						epingles={epingles}
-						surLiberer={() => {
-							scene?.libererEpingles();
-							setEpingles(0);
-						}}
-						surRecadrer={() => scene?.recadrer()}
-					/>
+					{outilsDuGraphe ? (
+						<PilotageGraphe
+							graphe={graphe}
+							avis={avis}
+							grande={grande}
+							recherche={recherche}
+							texte={texte}
+							filtres={filtres}
+							saisie={saisie}
+							surTexte={setTexte}
+							surFiltres={setFiltres}
+							surEffacer={effacerRecherche}
+							surResultat={(noeud) => selectionner(noeud, true)}
+							disposition={disposition}
+							surDisposition={changerDisposition}
+							modeCouleur={modeCouleur}
+							surModeCouleur={(mode) => {
+								setLegendesChoisies(new Set());
+								setModeCouleur(mode);
+							}}
+							modeTaille={modeTaille}
+							surModeTaille={setModeTaille}
+							branche={branche}
+							surBranche={setBranche}
+							relationsMasquees={relationsMasquees}
+							surRelation={(relation) => setRelationsMasquees((m) => basculer(m, relation))}
+							liensCasses={liensCasses}
+							surLiensCasses={setLiensCasses}
+							rotation={rotation}
+							surRotation={setRotation}
+							densite={densite}
+							surDensite={setDensite}
+							epingles={epingles}
+							surLiberer={() => {
+								scene?.libererEpingles();
+								setEpingles(0);
+							}}
+							surRecadrer={() => scene?.recadrer()}
+						/>
+					) : (
+						grande && (
+							<div className={s.branche}>
+								<label>
+									{t.pilotage.branche} <SelecteurBranche graphe={graphe} branche={branche} grande={grande} surBranche={setBranche} />
+								</label>
+								{avis !== null && <p>{avis}</p>}
+							</div>
+						)
+					)}
 					<CarteNoeud
 						noeud={selection}
 						relies={relies}
@@ -493,14 +512,16 @@ export function Graphe3D(p: { visible: boolean }): ReactNode {
 							selectionner(noeud, true);
 						}}
 					/>
-					<LegendeGraphe
-						legende={lecture.legende}
-						choisies={legendesChoisies}
-						surChoix={(cle) => setLegendesChoisies((c) => basculer(c, cle))}
-						surToutAfficher={() => setLegendesChoisies(new Set())}
-						typesCoches={typesCoches}
-						surType={(type) => setTypesCoches((t) => basculer(t, type))}
-					/>
+					{outilsDuGraphe && (
+						<LegendeGraphe
+							legende={lecture.legende}
+							choisies={legendesChoisies}
+							surChoix={(cle) => setLegendesChoisies((c) => basculer(c, cle))}
+							surToutAfficher={() => setLegendesChoisies(new Set())}
+							typesCoches={typesCoches}
+							surType={(type) => setTypesCoches((t) => basculer(t, type))}
+						/>
+					)}
 				</>
 			)}
 			<p className={s.aide}>{t.aide}</p>

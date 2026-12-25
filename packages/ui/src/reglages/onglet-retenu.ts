@@ -12,6 +12,7 @@ const CLE_ONGLET = 'mnemo.reglages.onglet';
 const ANCIENS: Readonly<Record<string, OngletReglages>> = { profils: 'agents', systeme: 'reglages', 'app-claude': 'reglages' };
 
 export function ongletRetenu(): OngletReglages {
+	if (sectionDemandee !== null) return 'reglages';
 	try {
 		const v = localStorage.getItem(CLE_ONGLET);
 		if (v === null) return 'agents';
@@ -37,8 +38,17 @@ let sectionDemandee: SectionReglages | null = null;
 
 /** Retient l'onglet Réglages et demande sa section Branchements : à appeler juste avant d'aller à la vue Réglages. */
 export function demanderBranchementsDansReglages(): void {
+	demanderSection('branchements');
+}
+
+/** La section Système, où se trouve l'interrupteur « Version complète » de la version complète. */
+export function demanderSystemeDansReglages(): void {
+	demanderSection('systeme');
+}
+
+function demanderSection(section: SectionReglages): void {
 	retenirOnglet('reglages');
-	sectionDemandee = 'branchements';
+	sectionDemandee = section;
 }
 
 /** La section demandée, sans l'oublier (lue dans un initialiseur d'état, que React peut appeler deux fois). */

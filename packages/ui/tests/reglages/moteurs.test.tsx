@@ -7,6 +7,7 @@ import type { Client } from '../../src/client/contexte.tsx';
 import { creerClientDemo } from '../../src/client/demo.ts';
 import { Application } from '../../src/composants/Application.tsx';
 import { stockage } from '../aides/stockage.ts';
+import { rendreApplication } from '../aides/faux-client.tsx';
 
 // Les terminaux de la vue Sessions (restée montée) : huit xterm injecteraient ~440 Ko de CSS et réécriraient le DOM en
 // continu ; chaque requête par rôle recalculerait alors les styles (50 à 150 ms l'une). Un simple champ les remplace.
@@ -25,7 +26,7 @@ afterEach(() => {
 
 /** Réglages de la démo ouverts (onglet Agents d'abord). */
 async function ouvrirReglages(client: Client = creerClientDemo()) {
-	render(<Application client={client} />);
+	await rendreApplication(<Application client={client} />);
 	const nav = screen.getByRole('navigation');
 	await act(async () => within(nav).getByRole('button', { name: /Réglages/ }).click());
 	return screen.findByRole('navigation', { name: 'Agents' });

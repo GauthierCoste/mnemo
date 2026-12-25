@@ -7,7 +7,7 @@ import { lireSessionDuFragment } from '../../src/client/fragment.ts';
 import { lireJeton } from '../../src/client/jeton.ts';
 import { Application } from '../../src/composants/Application.tsx';
 import { ATTENTE_SESSION_MS } from '../../src/composants/sessions/session-de-l-adresse.ts';
-import { creerFauxClient } from '../aides/faux-client.tsx';
+import { creerFauxClient, rendreApplication } from '../aides/faux-client.tsx';
 
 // Terminal simulé : `data-actif` dit la session choisie.
 vi.mock('../../src/terminal/Terminal.tsx', () => ({
@@ -46,7 +46,7 @@ function session(id: string, dossier: string, e: Partial<SessionVue> = {}): Sess
 const SESSIONS = [session('s1', 'erp-saas'), session('s2', 'erp-saas'), session('s3', 'api'), session('arch', '', { profil: PROFIL_ARCHIVISTE })];
 
 /** `/api/sessions` sans réponse : la liste n'arrive que par le WebSocket (`emettre`). */
-function monter(sessionInitiale: string | null = null) {
+async function monter(sessionInitiale: string | null = null) {
 	const faux = creerFauxClient({
 		'/api/sessions': () => new Promise(() => {}),
 		'/api/sante': { ok: true, pid: 1, racine: '~/Developer', racineAbsolue: '/Users/ana/Developer', terminaux: { ok: true }, version: '0.1.0' },
@@ -56,11 +56,11 @@ function monter(sessionInitiale: string | null = null) {
 		'/api/sessions/s2/servis': { servis: [] },
 		'/api/sessions/s3/servis': { servis: [] },
 	});
-	render(<Application client={faux.client} session={sessionInitiale} />);
+	await rendreApplication(<Application client={faux.client} session={sessionInitiale} />);
 	return faux;
 }
 
-const emettreListe = (faux: ReturnType<typeof monter>, sessions = SESSIONS) => act(async () => faux.connexion.emettre({ type: 'sessions', sessions }));
+const emettreListe = (faux: Awaited<ReturnType<typeof monter>>, sessions = SESSIONS) => act(async () => faux.connexion.emettre({ type: 'sessions', sessions }));
 const actif = (id: string) => screen.getByLabelText(`terminal ${id}`).getAttribute('data-actif');
 const tiroir = () => document.querySelector<HTMLElement>('aside[data-ouvert][aria-label="Archiviste"]')!;
 
@@ -90,7 +90,7 @@ describe('lireSessionDuFragment', () => {
 
 describe('session demandée par l’adresse', () => {
 	it('au chargement (`#session=s3`) : attendue jusqu’à la liste du WebSocket, puis choisie comme par un clic', async () => {
-		const faux = monter('s3');
+		const faux = await monter('s3');
 		await emettreListe(faux);
 		expect(actif('s3')).toBe('true');
 		expect(actif('s1')).toBe('false');
@@ -98,7 +98,7 @@ describe('session demandée par l’adresse', () => {
 	});
 
 	it('`hashchange` : la session choisie, la vue Sessions affichée, le fragment effacé', async () => {
-		const faux = monter();
+		const faux = await monter();
 		await emettreListe(faux);
 		expect(actif('s1')).toBe('true');
 		await act(async () => within(screen.getByRole('navigation')).getByRole('button', { name: /Mémoire/ }).click());
@@ -114,7 +114,7 @@ describe('session demandée par l’adresse', () => {
 	});
 
 	it('combinée avec le jeton, dans les deux ordres : la session choisie, tout le fragment effacé', async () => {
-		const faux = monter();
+		const faux = await monter();
 		await emettreListe(faux);
 		await changerFragment(`#jeton=${J}&session=s3`);
 		expect(actif('s3')).toBe('true');
@@ -125,7 +125,7 @@ describe('session demandée par l’adresse', () => {
 	});
 
 	it('l’archiviste : hors de la grille, son tiroir s’ouvre', async () => {
-		const faux = monter('arch');
+		const faux = await monter('arch');
 		expect(tiroir().getAttribute('data-ouvert')).toBe('false');
 		await emettreListe(faux);
 		expect(tiroir().getAttribute('data-ouvert')).toBe('true');
@@ -134,7 +134,7 @@ describe('session demandée par l’adresse', () => {
 
 	it('inconnue : rien ne change, sans erreur ; apparue peu après (message `session`), choisie ; oubliée passé le délai', async () => {
 		vi.useFakeTimers();
-		const faux = monter('s9');
+		const faux = await monter('s9');
 		await emettreListe(faux);
 		expect(actif('s1')).toBe('true');
 		expect(document.querySelector('main')!.getAttribute('data-vue')).toBe('sessions');
@@ -151,7 +151,7 @@ describe('session demandée par l’adresse', () => {
 	});
 
 	it('fragment sans session (`#autre=1`) : effacé, rien d’autre', async () => {
-		const faux = monter();
+		const faux = await monter();
 		await emettreListe(faux);
 		await changerFragment('#autre=1');
 		expect(location.hash).toBe('');

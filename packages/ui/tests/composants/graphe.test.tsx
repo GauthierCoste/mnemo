@@ -7,7 +7,7 @@ import { appliquerAccent } from '../../src/reglages/accent.ts';
 import type { GraphePrepare, Noeud } from '../../src/graphe/donnees.ts';
 import type { RappelsScene, SceneGraphe } from '../../src/graphe/scene.ts';
 import { jetonsDeLaFeuille } from '../aides/couleurs-graphe.ts';
-import { creerFauxClient } from '../aides/faux-client.tsx';
+import { creerFauxClient, rendreApplication } from '../aides/faux-client.tsx';
 
 // La vraie scène (WebGL absent sous happy-dom) ou une scène simulée, selon le test.
 const simulee = vi.hoisted(() => ({ active: false, scene: null as unknown, rappels: null as unknown }));
@@ -110,7 +110,7 @@ describe('Mémoire › Graph 3D', () => {
 		// three.js signale l'échec de WebGL sur la console : attendu, tu ici.
 		const erreurs = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const faux = creerFauxClient(reponses());
-		render(<Application client={faux.client} />);
+		await rendreApplication(<Application client={faux.client} />);
 		await ouvrirLeGraphe();
 		expect(await screen.findByText('La vue 3D demande WebGL, indisponible dans ce navigateur.', {}, ATTENTE)).toBeTruthy();
 		expect(erreurs).toHaveBeenCalled();
@@ -134,7 +134,7 @@ describe('Mémoire › Graph 3D', () => {
 
 		it('le message `memoire` relit le graphe et rappelle `charger`, positions et épingles gardées', async () => {
 			const faux = creerFauxClient(reponses());
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.charger).toHaveBeenCalledTimes(1), ATTENTE);
 			expect(scene.disposer).toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe('Mémoire › Graph 3D', () => {
 
 		it('la couleur principale change : les jetons sont relus et la scène recolorée, sans être recréée', async () => {
 			const faux = creerFauxClient(reponses());
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.charger).toHaveBeenCalledTimes(1), ATTENTE);
 			expect(scene.majCouleurs).not.toHaveBeenCalled();
@@ -166,7 +166,7 @@ describe('Mémoire › Graph 3D', () => {
 
 		it('touche L → cran de densité suivant, gardé dans localStorage', async () => {
 			const faux = creerFauxClient(reponses());
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.densiteEtiquettes).toHaveBeenCalledWith({ maximum: 26, chevauchements: false }), ATTENTE);
 
@@ -179,7 +179,7 @@ describe('Mémoire › Graph 3D', () => {
 
 		it('clic sur un nœud → carte ; « Ouvrir la fiche » → onglet Fichiers sur cette fiche', async () => {
 			const faux = creerFauxClient(reponses());
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.charger).toHaveBeenCalled(), ATTENTE);
 			const stocks = chargements()[0]!.noeuds.find((n) => n.chemin === 'projets/Module stocks.md')!;
@@ -197,7 +197,7 @@ describe('Mémoire › Graph 3D', () => {
 
 		it('rotation lente coupée au départ ; allumée puis caché → coupée ; revenu → reprise', async () => {
 			const faux = creerFauxClient(reponses());
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.rotation).toHaveBeenCalled(), ATTENTE);
 			expect(scene.rotation).not.toHaveBeenCalledWith(true);
@@ -214,7 +214,7 @@ describe('Mémoire › Graph 3D', () => {
 
 		it('blocs repliables : tous repliés au départ, leur état gardé par visiteur', async () => {
 			const faux = creerFauxClient(reponses());
-			const { unmount } = render(<Application client={faux.client} />);
+			const { unmount } = await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.charger).toHaveBeenCalled(), ATTENTE);
 			const bloc = (nom: string) => screen.getByText(nom, { selector: 'summary' }).closest('details')!;
@@ -225,7 +225,7 @@ describe('Mémoire › Graph 3D', () => {
 			expect(JSON.parse(window.localStorage.getItem('mnemo.graphe.blocs')!)).toEqual({ affichage: true });
 
 			unmount();
-			render(<Application client={creerFauxClient(reponses()).client} />);
+			await rendreApplication(<Application client={creerFauxClient(reponses()).client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(bloc('Affichage').open).toBe(true), ATTENTE);
 			expect(bloc('Arbre').open).toBe(false);
@@ -233,7 +233,7 @@ describe('Mémoire › Graph 3D', () => {
 
 		it('survol : la scène n’est réappliquée que sans sélection', async () => {
 			const faux = creerFauxClient(reponses());
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.charger).toHaveBeenCalled(), ATTENTE);
 			const noeuds = chargements()[0]!.noeuds;
@@ -251,7 +251,7 @@ describe('Mémoire › Graph 3D', () => {
 
 		it('la branche choisie compte comme un filtre de la recherche', async () => {
 			const faux = creerFauxClient(reponses());
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.charger).toHaveBeenCalled(), ATTENTE);
 			fireEvent.change(screen.getByRole('combobox', { name: 'Branche' }), { target: { value: 'projets' } });
@@ -268,7 +268,7 @@ describe('Mémoire › Graph 3D', () => {
 				liens: [],
 			};
 			const faux = creerFauxClient(reponses(graphe));
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.charger).toHaveBeenCalled(), ATTENTE);
 			const noeuds = chargements()[0]!.noeuds;
@@ -307,7 +307,7 @@ describe('Mémoire › Graph 3D', () => {
 				liens: autres.map((f) => ({ source: f.chemin, cible: 'projets/Centre.md', cibleEcrite: 'Centre', relation: 'concerne' })),
 			};
 			const faux = creerFauxClient(reponses(graphe));
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.charger).toHaveBeenCalled(), ATTENTE);
 			await act(async () => rappels().clic(chargements()[0]!.noeuds.find((n) => n.chemin === 'projets/Centre.md')!));
@@ -330,7 +330,7 @@ describe('Mémoire › Graph 3D', () => {
 
 		it('« Relié à » vers une fiche d’une autre branche : la branche choisie reste', async () => {
 			const faux = creerFauxClient(reponses());
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			await waitFor(() => expect(scene.charger).toHaveBeenCalled(), ATTENTE);
 			const branche = screen.getByRole('combobox', { name: 'Branche' }) as HTMLSelectElement;
@@ -348,7 +348,7 @@ describe('Mémoire › Graph 3D', () => {
 				...Array.from({ length: 3000 }, (_, i) => fiche(`projets/F${i}.md`, 'projets')),
 			];
 			const faux = creerFauxClient(reponses({ ...GRAPHE, fiches, liens: [] }));
-			render(<Application client={faux.client} />);
+			await rendreApplication(<Application client={faux.client} />);
 			await ouvrirLeGraphe();
 			expect(await screen.findByText(/^Mémoire de 5\s000 fiches : le graphe montre une branche à la fois \(2 500 fiches au plus\)\.$/, {}, ATTENTE)).toBeTruthy();
 			const branche = screen.getByRole('combobox', { name: 'Branche' }) as HTMLSelectElement;

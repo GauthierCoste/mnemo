@@ -6,7 +6,7 @@ import { ErreurApi } from '../../src/client/api.ts';
 import { Application } from '../../src/composants/Application.tsx';
 import { FICHE_CHANGEE, LOT_PERIME } from '../../src/composants/archiviste/LotAValider.tsx';
 import { dossiersFaux } from '../aides/dossiers-faux.ts';
-import { creerFauxClient } from '../aides/faux-client.tsx';
+import { creerFauxClient, rendreApplication } from '../aides/faux-client.tsx';
 
 vi.mock('../../src/terminal/Terminal.tsx', () => ({
 	Terminal: (p: { session: string; actif: boolean }) => (
@@ -104,7 +104,7 @@ const SUPPRESSION: LotVue = {
 	lignes: [{ indice: 0, ligne: { ancre: 'f-0002' }, avant: [{ ancre: 'f-0002', lignes: [ligne('f-0002', 'Relancer le test.')] }], apres: null, motif: null, deja: false }],
 };
 
-function monter(o: { lots?: LotAArbitrerVue[]; valider?: (corps: unknown) => unknown; rejeter?: (corps: unknown) => unknown } = {}) {
+async function monter(o: { lots?: LotAArbitrerVue[]; valider?: (corps: unknown) => unknown; rejeter?: (corps: unknown) => unknown } = {}) {
 	let lots = o.lots ?? [DOUBLONS];
 	const envois: { route: string; corps: unknown }[] = [];
 	const faux = creerFauxClient({
@@ -130,7 +130,7 @@ function monter(o: { lots?: LotAArbitrerVue[]; valider?: (corps: unknown) => unk
 			return { id: 'lot-1' };
 		},
 	});
-	render(<Application client={faux.client} depart={{ vue: 'memoire' }} />);
+	await rendreApplication(<Application client={faux.client} depart={{ vue: 'memoire' }} />);
 	const changerLots = (l: LotAArbitrerVue[]) => {
 		lots = l;
 	};
@@ -139,11 +139,11 @@ function monter(o: { lots?: LotAArbitrerVue[]; valider?: (corps: unknown) => unk
 
 const aArbitrer = () => screen.findByRole('region', { name: 'À arbitrer' });
 const carteDuLot = async (intitule: string) => within(await aArbitrer()).findByRole('article', { name: intitule });
-const lireLots = (faux: ReturnType<typeof monter>['faux']) => faux.api.lire.mock.calls.filter(([chemin]) => chemin === '/api/lots').length;
+const lireLots = (faux: Awaited<ReturnType<typeof monter>>['faux']) => faux.api.lire.mock.calls.filter(([chemin]) => chemin === '/api/lots').length;
 
 describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	it('un lot : « 4 doublons proposés dans <titre> » (les absorbées), son motif, Tout valider / Revoir / Rejeter ; compté dans « À arbitrer » et la pastille', async () => {
-		monter({ lots: [DOUBLONS, SUPPRESSION] });
+		await monter({ lots: [DOUBLONS, SUPPRESSION] });
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		expect(within(carte).getByText('Doublons | Module stocks')).toBeTruthy();
 		expect(within(carte).getByText('Quatre informations répètent une information déjà écrite.')).toBeTruthy();
@@ -158,7 +158,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	});
 
 	it('« Tout valider » envoie toutes les lignes ; toast ; le lot relu disparaît', async () => {
-		const { envois } = monter();
+		const { envois } = await monter();
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		await act(async () => fireEvent.click(within(carte).getByRole('button', { name: 'Tout valider' })));
 		expect(envois).toEqual([{ route: 'valider', corps: { lignes: [0, 1, 2] } }]);
@@ -168,7 +168,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 
 	it('pendant l’envoi, le lot est grisé et ses boutons inactifs', async () => {
 		let repondre: (r: unknown) => void = () => {};
-		monter({ valider: () => new Promise((r) => (repondre = r)) });
+		await monter({ valider: () => new Promise((r) => (repondre = r)) });
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		await act(async () => fireEvent.click(within(carte).getByRole('button', { name: 'Tout valider' })));
 		expect(carte.getAttribute('aria-busy')).toBe('true');
@@ -178,7 +178,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	});
 
 	it('« Revoir » : une ligne par information (case, catégorie, énoncé), ce qui change en une ligne, l’écrit sous « Détail »', async () => {
-		monter();
+		await monter();
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		const revoir = within(carte).getByRole('button', { name: 'Revoir' });
 		fireEvent.click(revoir);
@@ -217,7 +217,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	});
 
 	it('« Revoir » : décocher une ligne → « Valider N doublons » n’envoie que les cochées', async () => {
-		const { envois } = monter();
+		const { envois } = await monter();
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		expect(within(carte).getByRole('button', { name: 'Valider 4 doublons' })).toBeTruthy();
@@ -232,7 +232,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 
 	it('une ligne déjà appliquée (fusionnée sans le lot) : marquée, case inactive, jamais envoyée par « Tout valider »', async () => {
 		const deja: LotVue = { ...DOUBLONS, lignes: DOUBLONS.lignes.map((l) => (l.indice === 1 ? { ...l, deja: true } : l)) };
-		const { envois } = monter({ lots: [deja] });
+		const { envois } = await monter({ lots: [deja] });
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		expect(within(carte).getByText('Déjà fusionnée : rien à faire.')).toBeTruthy();
@@ -244,14 +244,14 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 
 	it('refus 409 d’un lot retiré (déjà appliqué) : son motif en toast, pas « a changé »', async () => {
 		const motif = 'Toutes les lignes du lot sont déjà appliquées dans projets/erp-saas/Module stocks.md : lot retiré, rien à écrire ni à reproposer.';
-		monter({ valider: () => { throw new ErreurApi(motif, 409); } });
+		await monter({ valider: () => { throw new ErreurApi(motif, 409); } });
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		await act(async () => fireEvent.click(within(carte).getByRole('button', { name: 'Tout valider' })));
 		expect(await screen.findByText(motif)).toBeTruthy();
 	});
 
 	it('« Revoir » d’une suppression : « supprimée », « Valider 1 ligne »', async () => {
-		monter({ lots: [SUPPRESSION] });
+		await monter({ lots: [SUPPRESSION] });
 		const carte = await carteDuLot('1 suppression proposée dans Dépôt SFTP');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		expect([...carte.querySelectorAll('.changement')].map((e) => e.textContent)).toEqual(['supprimée']);
@@ -259,7 +259,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	});
 
 	it('« Revoir » : tout décoché → « Valider » inactif', async () => {
-		monter();
+		await monter();
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		for (const c of within(carte).getAllByRole('checkbox')) fireEvent.click(c);
@@ -267,7 +267,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	});
 
 	it('lot reproposé (autre date de proposition) : les cases repartent cochées', async () => {
-		const { faux, changerLots } = monter();
+		const { faux, changerLots } = await monter();
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		fireEvent.click(within(carte).getByRole('checkbox', { name: 'Livraison au 15/12/2026.' }));
@@ -280,7 +280,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	});
 
 	it('« Rejeter » → `lotRejeter`, toast « Lot rejeté »', async () => {
-		const { envois } = monter();
+		const { envois } = await monter();
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		await act(async () => fireEvent.click(within(carte).getByRole('button', { name: 'Rejeter' })));
 		expect(envois).toEqual([{ route: 'rejeter', corps: {} }]);
@@ -289,7 +289,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	});
 
 	it('refus 409 : toast « une information visée a changé », lot rendu actionnable et relu', async () => {
-		const { faux } = monter({
+		const { faux } = await monter({
 			valider: () => {
 				throw new ErreurApi('La fiche a changé.', 409);
 			},
@@ -304,7 +304,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	});
 
 	it('refus 400 : le message du service en toast', async () => {
-		monter({
+		await monter({
 			valider: () => {
 				throw new ErreurApi('Refusé : tranche d’abord cette contradiction.', 400);
 			},
@@ -315,7 +315,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	});
 
 	it('lot périmé : dit quoi faire (rejeter, faire reproposer), « Tout valider » inactif, « Rejeter » possible', async () => {
-		monter({ lots: [{ ...DOUBLONS, perime: true }] });
+		await monter({ lots: [{ ...DOUBLONS, perime: true }] });
 		const carte = await carteDuLot('4 doublons proposés dans Module stocks');
 		expect(within(carte).getByRole('note').textContent).toBe(LOT_PERIME);
 		expect(LOT_PERIME).toBe('Une information visée a changé depuis la proposition : rejeter ce lot, puis demander à l’archiviste de le reproposer.');
@@ -327,7 +327,7 @@ describe('Mémoire › Archiviste : lots d’informations à valider', () => {
 	});
 
 	it('message `lots` du WebSocket : les lots sont relus, un nouveau lot paraît', async () => {
-		const { faux, changerLots } = monter({ lots: [] });
+		const { faux, changerLots } = await monter({ lots: [] });
 		expect(await screen.findByText('Rien à faire.')).toBeTruthy();
 		changerLots([DOUBLONS]);
 		await act(async () => faux.connexion.emettre({ type: 'lots', version: '1' }));
@@ -382,7 +382,7 @@ describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
 	const validerFiches = (corps: unknown) => ({ id: 'lot-1', fiche: '', commit: 'c1', lignes: (corps as { lignes: number[] }).lignes, changements: [] });
 
 	it('intitulé, étiquette, motif, mêmes boutons ; « Revoir » : badge Consigne, titre, chemin, portée et niveau, remplaçante, citations, cases cochées sauf la déjà supprimée', async () => {
-		monter({ lots: [FICHES], valider: validerFiches });
+		await monter({ lots: [FICHES], valider: validerFiches });
 		const carte = await carteDuLot('3 suppressions de fiches proposées');
 		expect(within(carte).getByText('Fiches à supprimer')).toBeTruthy();
 		expect(within(carte).getByText('Consignes en doublon.')).toBeTruthy();
@@ -405,7 +405,7 @@ describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
 	});
 
 	it('« Valider 2 fiches » envoie les lignes cochées ; toast « 2 fiches supprimées »', async () => {
-		const { envois } = monter({ lots: [FICHES], valider: validerFiches });
+		const { envois } = await monter({ lots: [FICHES], valider: validerFiches });
 		const carte = await carteDuLot('3 suppressions de fiches proposées');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		await act(async () => fireEvent.click(within(carte).getByRole('button', { name: 'Valider 2 fiches' })));
@@ -414,7 +414,7 @@ describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
 	});
 
 	it('une ligne dont une dépendance est décochée : « À valider avec : <titre> »', async () => {
-		monter({ lots: [FICHES], valider: validerFiches });
+		await monter({ lots: [FICHES], valider: validerFiches });
 		const carte = await carteDuLot('3 suppressions de fiches proposées');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		expect(within(carte).queryByText(/À valider avec/)).toBeNull();
@@ -425,7 +425,7 @@ describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
 	it('une ligne avec un motif : affiché, case décochée, hors de « Tout valider »', async () => {
 		const motif = 'notes/Vieux carnet.md est encore citée par : notes/index.md.';
 		const lot: LotDeFichesVue = { ...FICHES, lignes: FICHES.lignes.map((l) => (l.indice === 1 ? { ...l, motif } : l)) };
-		const { envois } = monter({ lots: [lot], valider: validerFiches });
+		const { envois } = await monter({ lots: [lot], valider: validerFiches });
 		const carte = await carteDuLot('3 suppressions de fiches proposées');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		expect(within(carte).getByText(motif)).toBeTruthy();
@@ -436,7 +436,7 @@ describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
 
 	it('une fiche introuvable (type absent) : son chemin pour libellé, lien qui n’ouvre rien', async () => {
 		const lot: LotDeFichesVue = { ...FICHES, lignes: FICHES.lignes.map((l) => (l.indice === 1 ? { ...l, titre: null, type: null } : l)) };
-		monter({ lots: [lot], valider: validerFiches });
+		await monter({ lots: [lot], valider: validerFiches });
 		const carte = await carteDuLot('3 suppressions de fiches proposées');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		expect(within(carte).getByRole('checkbox', { name: 'notes/Vieux carnet.md' })).toBeTruthy();
@@ -451,7 +451,7 @@ describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
 				l.indice === 1 ? { ...l, titre: null } : l.indice === 0 ? { ...l, redirection: { chemin: 'consignes/Recette.md', titre: null, existe: true } } : l,
 			),
 		};
-		monter({ lots: [lot], valider: validerFiches });
+		await monter({ lots: [lot], valider: validerFiches });
 		const carte = await carteDuLot('3 suppressions de fiches proposées');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		expect(within(carte).getByRole('button', { name: 'notes/Vieux carnet.md' }).getAttribute('title')).toBe('notes/Vieux carnet.md');
@@ -460,7 +460,7 @@ describe('Mémoire › Archiviste : lot de fiches à supprimer', () => {
 
 	it('une redirection qui n’existe plus : lien qui n’ouvre rien', async () => {
 		const lot: LotDeFichesVue = { ...FICHES, lignes: FICHES.lignes.map((l) => (l.indice === 0 ? { ...l, redirection: { chemin: 'consignes/Recette.md', titre: null, existe: false } } : l)) };
-		monter({ lots: [lot], valider: validerFiches });
+		await monter({ lots: [lot], valider: validerFiches });
 		const carte = await carteDuLot('3 suppressions de fiches proposées');
 		fireEvent.click(within(carte).getByRole('button', { name: 'Revoir' }));
 		expect(within(carte).getByRole('button', { name: 'Recette' }).getAttribute('title')).toBeNull();

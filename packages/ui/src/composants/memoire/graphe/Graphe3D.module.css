@@ -108,3 +108,17 @@
 	font: 11.5px var(--mono);
 	color: var(--dim);
 }
+
+/* Grande mémoire, sans les outils du graphe : la branche affichée se choisit quand même. */
+.branche {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	max-width: 380px;
+	color: var(--mu);
+}
+
+.branche p {
+	margin: 6px 0 0;
+	font-size: 12px;
+}

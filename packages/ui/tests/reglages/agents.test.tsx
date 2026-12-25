@@ -6,6 +6,7 @@ import { ErreurApi } from '../../src/client/api.ts';
 import type { Client } from '../../src/client/contexte.tsx';
 import { creerClientDemo } from '../../src/client/demo.ts';
 import { Application } from '../../src/composants/Application.tsx';
+import { rendreApplication } from '../aides/faux-client.tsx';
 
 // Les terminaux de la vue Sessions (restée montée) : huit xterm injecteraient ~440 Ko de CSS et réécriraient le DOM en
 // continu ; chaque requête par rôle recalculerait alors les styles (50 à 150 ms l'une). Un simple champ les remplace.
@@ -18,7 +19,7 @@ afterEach(() => {
 
 /** Réglages › Agents de la démo ouverts, l'agent `travail` dans le créateur. */
 async function ouvrirAgents(client: Client = creerClientDemo()) {
-	render(<Application client={client} />);
+	await rendreApplication(<Application client={client} />);
 	const rail = screen.getByRole('navigation');
 	await act(async () => within(rail).getByRole('button', { name: /Réglages/ }).click());
 	const liste = await screen.findByRole('navigation', { name: 'Agents' });

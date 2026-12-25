@@ -9,6 +9,7 @@ import { CLASSEMENT_VIVANT_DEMO } from '../../src/client/demo-donnees.ts';
 import { aujourdhui } from '../../src/client/hooks.ts';
 import { Application } from '../../src/composants/Application.tsx';
 import { grouperSessions } from '../../src/sessions/groupes.ts';
+import { rendreApplication } from '../aides/faux-client.tsx';
 
 afterEach(() => {
 	cleanup();
@@ -21,7 +22,7 @@ const corpsDe = (d: SkillDetailVue) => ({ nom: d.nom, description: d.description
 describe('mode démo', () => {
 	it('alimente la coquille sans jeton : racine, pastilles, connexion ouverte', async () => {
 		const client = creerClientDemo();
-		render(<Application client={client} />);
+		await rendreApplication(<Application client={client} />);
 		// le dossier Mnemo est dans la barre d'état, plus dans la barre de titre
 		expect(await screen.findByText('coffre ~/Developer')).toBeTruthy();
 		expect(within(screen.getByRole('banner')).queryByText('~/Developer')).toBeNull();
