@@ -27,8 +27,8 @@ import { journalInit } from './init-journal.ts';
 import { lireOptionsInit } from './init-options.ts';
 import type { ChoixExplicite } from './init-options.ts';
 import { DOSSIER_MEMOIRE } from '../../domaine/dossier-memoire.ts';
-import { modifierReglages } from '../../domaine/reglages.ts';
-import { ecrireReglagesDuDossier, lireReglagesDuDossier } from '../../infra/reglages-fichier.ts';
+import { modifierReglages, REGLAGES_NOUVELLE_MEMOIRE } from '../../domaine/reglages.ts';
+import { ecrireReglagesDuDossier, lireReglagesDuDossier, reglageEcrit } from '../../infra/reglages-fichier.ts';
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 const SCHEMA = new URL('../../../modeles/SCHEMA.md', import.meta.url);
@@ -139,7 +139,8 @@ class EchecMotive extends Error {
  * question ; sans `--codex`, Codex n'est jamais touché) ; de même `--mistral` chez Mistral Vibe (`~/.vibe/config.toml` et
  * `~/.vibe/hooks.toml`).
  * `--langue fr|en` : la langue de l'interface (`interface.langue`) écrite dans `.mnemo/reglages.json` avec la mémoire (son
- * échec est celui de l'étape `memoire`) ; les autres réglages restent tels quels.
+ * échec est celui de l'étape `memoire`) ; les autres réglages restent tels quels. Une mémoire créée dans un
+ * dossier sans fiche reçoit aussi ceux de `REGLAGES_NOUVELLE_MEMOIRE` que le fichier n'a pas encore.
  */
 export async function commandeInit(args: string[], o: OptionsInit = {}): Promise<void> {
 	const choix = lireOptionsInit(args);
@@ -204,12 +205,16 @@ export async function commandeInit(args: string[], o: OptionsInit = {}): Promise
 			await mkdir(racine, { recursive: true });
 			const schema = await readFile(SCHEMA, 'utf8');
 			const dependances = dependancesReelles(racine);
+			let dejaDesFiches: boolean;
 			try {
+				dejaDesFiches = existante || (await dependances.coffre.toutesLesFiches()).length > 0;
 				resultat = await initialiser(dependances, schema);
 			} finally {
 				dependances.index.fermer();
 			}
-			if (choix.langue !== undefined) ecrireLangue(racine, choix.langue);
+			const deDepart = dejaDesFiches ? [] : Object.entries(REGLAGES_NOUVELLE_MEMOIRE).filter(([cle]) => !reglageEcrit(racine, cle));
+			const aEcrire = { ...Object.fromEntries(deDepart), ...(choix.langue === undefined ? {} : { 'interface.langue': choix.langue }) };
+			if (Object.keys(aEcrire).length > 0) ecrireReglagesInit(racine, aEcrire);
 		} catch (erreur) {
 			// sans mémoire, rien d'autre n'est tenté : l'erreur part sur la sortie d'erreur
 			j.evenement('memoire', 'echec', texteErreur(erreur));
@@ -366,13 +371,13 @@ export async function commandeInit(args: string[], o: OptionsInit = {}): Promise
 }
 
 /**
- * `--langue` : `interface.langue` écrit dans `.mnemo/reglages.json` du dossier, comme le fait le service (validé par
- * `modifierReglages`, seule cette clé écrite : les autres réglages du fichier restent tels quels).
+ * Réglages posés par `init` dans `.mnemo/reglages.json` du dossier, comme le fait le service (validés par
+ * `modifierReglages`, seules ces clés écrites : les autres réglages du fichier restent tels quels).
  */
-export function ecrireLangue(racine: string, langue: string): void {
-	const modifies = modifierReglages(lireReglagesDuDossier(racine).reglages, { 'interface.langue': langue });
-	if (!modifies.ok) throw new Error(`Langue refusée : ${modifies.motifs.join(' ')}`);
-	ecrireReglagesDuDossier(racine, modifies.reglages, ['interface.langue']);
+export function ecrireReglagesInit(racine: string, valeurs: Record<string, unknown>): void {
+	const modifies = modifierReglages(lireReglagesDuDossier(racine).reglages, valeurs);
+	if (!modifies.ok) throw new Error(`Réglages refusés : ${modifies.motifs.join(' ')}`);
+	ecrireReglagesDuDossier(racine, modifies.reglages, Object.keys(valeurs));
 }
 
 /**

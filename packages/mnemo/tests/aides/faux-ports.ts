@@ -185,6 +185,10 @@ export function fauxPorts(): Dependances & {
 				.map((c, i) => ({ hash: `c${String(i + 1).padStart(6, '0')}`, dateMs: new Date(2026, 10, 22, 12, 0, 0).getTime(), message: c.message, fichiers: c.chemins === 'tout' ? [] : c.chemins, session: c.session ?? null }))
 				.reverse()
 				.slice(0, limite),
+		// le contenu des commits n'est pas gardé ici : l'annulation se teste sur un vrai dépôt (`dependancesFermees`)
+		lignesChangees: async () => new Map(),
+		contenuDuCommit: async () => null,
+		annulations: async () => [],
 	};
 
 	const docs = fauxDocuments();

@@ -65,7 +65,7 @@ describe('dossier_projet et portee se posent par proposer (le travail de l\'arch
 	it('archiviste.typesAConfirmer ne vise que les informations : le lien proposé par une session est posé directement', async () => {
 		const dep = fauxPorts();
 		const reglages = dep.reglages();
-		dep.reglages = () => ({ ...reglages, archiviste: { typesAConfirmer: ['dossier', 'entite'] } });
+		dep.reglages = () => ({ ...reglages, archiviste: { demander: true, typesAConfirmer: ['dossier', 'entite'] } });
 		await dep.coffre.ecrire('g1/d1/d1.md', '---\nid: 01D1\ntype: dossier\nupdated: 2026-11-01\n---\n# D1\n\nUn lieu.\n');
 		expect(await proposer(dep, { genre: 'modification', fiche: 'g1/d1/d1.md', dossier_projet: 'h1', synthese: 'Le lieu D1.', source: session })).toMatchObject({ statut: 'ecrit', aConfirmer: false });
 		expect((await positionDuProjet(dep, 'h1')).chemin).toBe('g1/d1');

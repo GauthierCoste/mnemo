@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 import { access, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Historique } from '../application/ports.ts';
+import type { LignesChangees } from '../domaine/informations-ecrites.ts';
+import { estIdentifiantDeCommit } from '../domaine/annulation.ts';
 import { estUuid } from '../domaine/session.ts';
 import { argumentsGit } from './git.ts';
 import { retirerVerrouGitPerime } from './verrou-git.ts';
@@ -23,6 +25,38 @@ function minuitLocal(jour: string): string | null {
 	const signe = decalage < 0 ? '-' : '+';
 	const absolu = Math.abs(decalage);
 	return `${m[1]}-${m[2]}-${m[3]}T00:00:00${signe}${deux(Math.floor(absolu / 60))}:${deux(absolu % 60)}`;
+}
+
+/** Arguments de `git log` pour la période demandée ; null si elle ne peut contenir aucun commit. */
+function argumentsDePeriode(depuis: string, limite: number, jusqua: string | undefined): string[] | null {
+	const since = minuitLocal(depuis);
+	if (since === null) throw new Error(`Date invalide : « ${depuis} » (attendu AAAA-MM-JJ).`);
+	const until = jusqua === undefined ? null : minuitLocal(jusqua);
+	if (jusqua !== undefined && until === null) throw new Error(`Date invalide : « ${jusqua} » (attendu AAAA-MM-JJ).`);
+	if (!Number.isInteger(limite) || limite < 1) return null;
+	return [`--since=${since}`, ...(until === null ? [] : [`--until=${until}`]), `--max-count=${Math.min(limite, JOURNAL_MAX)}`];
+}
+
+/** Lit un `git log --format=%x1e%h -p -U0` ; une ligne de contenu commence toujours par « + » ou « - ». */
+function lireLignesChangees(sortie: string): Map<string, LignesChangees[]> {
+	const parCommit = new Map<string, LignesChangees[]>();
+	for (const bloc of sortie.split(/^\x1e/mu).slice(1)) {
+		const [hash, ...lignes] = bloc.split('\n');
+		const fichiers: LignesChangees[] = [];
+		let dansLeContenu = false;
+		let fichierSupprime = false;
+		for (const ligne of lignes) {
+			if (ligne.startsWith('diff --git ')) {
+				fichiers.push({ ajoutees: [], retirees: [] });
+				dansLeContenu = false;
+			} else if (ligne.startsWith('@@ ')) dansLeContenu = true;
+			else if (!dansLeContenu) fichierSupprime ||= ligne.startsWith('deleted file mode ');
+			else if (ligne.startsWith('+')) fichiers.at(-1)?.ajoutees.push(ligne.slice(1));
+			else if (ligne.startsWith('-')) fichiers.at(-1)?.retirees.push(ligne.slice(1));
+		}
+		if (!fichierSupprime) parCommit.set(hash!, fichiers);
+	}
+	return parCommit;
 }
 
 // La mémoire est écrite en « \n » : aucune conversion de fin de ligne, quel que soit le réglage global de l'utilisateur.
@@ -58,6 +92,42 @@ export function historiqueGit(racineMemoire: string, options: OptionsVerrouGit =
 					}
 				},
 			);
+		});
+	}
+
+	async function aUnCommit(): Promise<boolean> {
+		try {
+			await git(['rev-parse', '--verify', '--quiet', 'HEAD']);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	/** Contenus des objets git `ids`, dans l'ordre, lus en un seul processus. */
+	function contenus(ids: readonly string[]): Promise<string[]> {
+		return new Promise((resoudre, rejeter) => {
+			const enfant = execFile(
+				'git',
+				argumentsGit(OPTIONS_MEMOIRE, ['cat-file', '--batch']),
+				{ cwd: racineMemoire, maxBuffer: 256 * 1024 * 1024, windowsHide: true, encoding: 'buffer' },
+				(erreur, sortie, sortieErreur) => {
+					if (erreur) return rejeter(new Error(messageEchecGit('cat-file', sortieErreur.toString('utf8') || erreur.message, racineMemoire)));
+					const textes: string[] = [];
+					let position = 0;
+					for (const id of ids) {
+						const finEntete = sortie.indexOf(0x0a, position);
+						const taille = /^[0-9a-f]+ blob (\d+)$/u.exec(sortie.toString('utf8', position, finEntete))?.[1];
+						if (taille === undefined) return rejeter(new Error(`git cat-file a échoué : objet ${id} illisible.`));
+						const fin = finEntete + 1 + Number(taille);
+						textes.push(sortie.toString('utf8', finEntete + 1, fin));
+						position = fin + 1;
+					}
+					resoudre(textes);
+				},
+			);
+			enfant.stdin?.on('error', () => {}); // git arrêté avant d'avoir tout lu : l'échec arrive par le rappel
+			enfant.stdin?.end(ids.map((id) => `${id}\n`).join(''));
 		});
 	}
 
@@ -107,16 +177,8 @@ export function historiqueGit(racineMemoire: string, options: OptionsVerrouGit =
 		},
 
 		async journal(depuis, limite, jusqua) {
-			const since = minuitLocal(depuis);
-			if (since === null) throw new Error(`Date invalide : « ${depuis} » (attendu AAAA-MM-JJ).`);
-			const until = jusqua === undefined ? null : minuitLocal(jusqua);
-			if (jusqua !== undefined && until === null) throw new Error(`Date invalide : « ${jusqua} » (attendu AAAA-MM-JJ).`);
-			if (!Number.isInteger(limite) || limite < 1) return [];
-			try {
-				await git(['rev-parse', '--verify', '--quiet', 'HEAD']);
-			} catch {
-				return []; // aucun commit encore
-			}
+			const periode = argumentsDePeriode(depuis, limite, jusqua);
+			if (periode === null || !(await aUnCommit())) return [];
 			// Format fixe : \x1e avant chaque commit ; champs séparés par \x1f : hash, date, trailer, sujet, puis un \x1f final ;
 			// avec -z, un NUL suit l'en-tête et les fichiers viennent ensuite, séparés par NUL. Le sujet, en dernier, peut contenir
 			// n'importe quoi sauf NUL : on découpe sur l'en-tête (hash et date) et sur ce premier NUL, jamais sur le sujet.
@@ -124,9 +186,7 @@ export function historiqueGit(racineMemoire: string, options: OptionsVerrouGit =
 				'log',
 				'-z',
 				'--name-only',
-				`--since=${since}`,
-				...(until === null ? [] : [`--until=${until}`]),
-				`--max-count=${Math.min(limite, JOURNAL_MAX)}`,
+				...periode,
 				'--format=%x1e%h%x1f%ct%x1f%(trailers:key=Mnemo-Session,valueonly=true,separator=%x2c)%x1f%s%x1f',
 			]);
 			const lignes: { hash: string; dateMs: number; message: string; fichiers: string[]; session: string | null }[] = [];
@@ -156,6 +216,45 @@ export function historiqueGit(racineMemoire: string, options: OptionsVerrouGit =
 				lignes.push({ hash: m[1]!, dateMs: Number(m[2]) * 1000, message: sujet, fichiers, session: estUuid(dernier) ? dernier : null });
 			}
 			return lignes;
+		},
+
+		async lignesChangees(depuis, limite, jusqua) {
+			const periode = argumentsDePeriode(depuis, limite, jusqua);
+			if (periode === null || !(await aUnCommit())) return new Map();
+			return lireLignesChangees(await git(['log', ...periode, '--format=%x1e%h', '-p', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--', '*.md']));
+		},
+
+		async contenuDuCommit(id) {
+			if (!estIdentifiantDeCommit(id)) return null;
+			let entier: string;
+			try {
+				entier = (await git(['rev-parse', '--verify', '--quiet', `${id}^{commit}`])).trim();
+				await git(['merge-base', '--is-ancestor', entier, 'HEAD']);
+			} catch {
+				return null;
+			}
+			const [hash, message] = (await git(['log', '-1', '--format=%h%x1f%s', entier])).trimEnd().split('\x1f');
+			const morceaux = (await git(['diff-tree', '--root', '-r', '-z', '--no-commit-id', '--no-renames', '--no-abbrev', entier])).split('\0');
+			const changes: { chemin: string; avant: string | null; apres: string | null }[] = [];
+			const objet = (sha: string): string | null => (/^0+$/u.test(sha) ? null : sha);
+			for (let i = 0; i + 1 < morceaux.length; i += 2) {
+				const [, , avant, apres] = morceaux[i]!.split(' ');
+				changes.push({ chemin: morceaux[i + 1]!, avant: objet(avant!), apres: objet(apres!) });
+			}
+			const ids = [...new Set(changes.flatMap((c) => [c.avant, c.apres]).filter((s) => s !== null))];
+			const lus = ids.length === 0 ? [] : await contenus(ids);
+			const textes = new Map(ids.map((sha, i) => [sha, lus[i]!]));
+			const texte = (sha: string | null): string | null => (sha === null ? null : textes.get(sha)!);
+			return { hash: hash!, message: message!, fichiers: changes.map((c) => ({ chemin: c.chemin, avant: texte(c.avant), apres: texte(c.apres) })) };
+		},
+
+		async annulations() {
+			if (!(await aUnCommit())) return [];
+			const sortie = await git(['log', '--basic-regexp', '--grep=^mnemo: annule ', '--format=%h%x1f%s']);
+			return sortie.split('\n').filter((l) => l !== '').map((ligne) => {
+				const [hash, message] = ligne.split('\x1f');
+				return { hash: hash!, message: message! };
+			});
 		},
 	};
 }

@@ -1,3 +1,4 @@
+import { archivisteAutonome } from '../../domaine/reglages.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import * as z from 'zod';
@@ -16,7 +17,7 @@ import { avertissementsDe } from '@mnemo/commun';
 import type { AvecAvertissements } from '@mnemo/commun';
 import type { Resultat } from '../../application/commun.ts';
 import type { Dependances, EtatSessions } from '../../application/ports.ts';
-import { LIMITE_SORTIE, presenterAvis, presenterFiche, presenterListing, presenterLotPropose, presenterResultat, presenterSource, presenterTrouves, presenterVoisins } from '../../application/presenter.ts';
+import { LIMITE_SORTIE, presenterAvis, presenterFiche, presenterListing, presenterLotApplique, presenterLotPropose, suiteAConfirmer, presenterResultat, presenterSource, presenterTrouves, presenterVoisins } from '../../application/presenter.ts';
 import { proposer } from '../../application/proposer.ts';
 import { cartesDuJournal, dejaLuesDe } from '../../application/cartes.ts';
 import { exclusionDefinitive } from '../../application/apriori.ts';
@@ -293,7 +294,7 @@ function outils(dep: Dependances, positionCourante: () => Promise<Position>, phr
 			},
 		},
 		proposer: {
-			description: 'Écrit dans la mémoire, un commit par écriture : information (« fait »), fiche, `modification` d\'une fiche (synthèse, sections, type, titre, alias), relation, `retirer_relation`, consigne, niveau d\'une consigne, `retirer_dossier` (dossier vide), épisode (au bilan). Consigne, profil : niveau et modification à confirmer. Réponse `proches` : rien n\'est écrit.',
+			description: 'Écrit dans la mémoire, un commit par écriture : information (« fait »), fiche, `modification` d\'une fiche (synthèse, sections, type, titre, alias), relation, `retirer_relation`, consigne, niveau d\'une consigne, `retirer_dossier` (dossier vide), épisode (au bilan). Consigne, profil : niveau et modification parfois à confirmer, la réponse le dit. Réponse `proches` : rien n\'est écrit.',
 			proprietes: { demande: { schema: { ...SCHEMA_DEMANDE, description: `${SCHEMA_DEMANDE.description} ${phraseTypes}` }, requis: true } },
 			lectureSeule: false,
 			action: async (brut) => {
@@ -303,8 +304,10 @@ function outils(dep: Dependances, positionCourante: () => Promise<Position>, phr
 				if (brut.demande === undefined) return refus('champ « demande » : obligatoire.');
 				const d = validerDemande(brut.demande);
 				if (!d.ok) return refus(d.motif);
-				// seul un agent appelle par MCP : une montée de niveau y reste toujours une proposition
-				return sortieDEcriture(await proposer(dep, d.valeur, { appliquerDirectement: false }));
+				// seul un agent appelle par MCP : il ne tranche jamais ce qui attend l'utilisateur
+				const r = await proposer(dep, d.valeur, { appliquerDirectement: false });
+				const sortie = sortieDEcriture(r);
+				return { ...sortie, texte: sortie.texte + suiteAConfirmer(r, archivisteAutonome(dep.reglages())) };
 			},
 		},
 		deplacer: {
@@ -328,7 +331,9 @@ function outils(dep: Dependances, positionCourante: () => Promise<Position>, phr
 				const d = demandeDEntretien(a.valeur);
 				if (!d.ok) return refus(d.motif);
 				const r = await entretenir(dep, d.valeur);
-				return r.statut === 'lot_propose' ? ok(presenterLotPropose(r)) : sortieDEcriture(r);
+				if (r.statut === 'lot_propose') return ok(presenterLotPropose(r));
+				if (r.statut === 'lot_applique') return { ...ok(presenterLotApplique(r)), ...avertissementsDe(r) };
+				return sortieDEcriture(r);
 			},
 		},
 		extraire_source: {

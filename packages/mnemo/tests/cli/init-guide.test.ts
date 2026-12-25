@@ -10,6 +10,9 @@ import { cheminSaisi, commandeInit } from '../../src/adaptateurs/cli/init.ts';
 import { dossierTemporaire } from '../aides/dossier-temporaire.ts';
 import { ENV_TEST } from '../aides/env-test.ts';
 
+/** `REGLAGES_NOUVELLE_MEMOIRE`, tels qu'écrits dans le fichier. */
+const REGLAGES_ECRITS = { interface: { version: 'simplifiee' }, archiviste: { demander: false } };
+
 const MAIN = join(import.meta.dirname, '../../src/adaptateurs/cli/main.ts');
 
 /** Sortie capturée. */
@@ -86,12 +89,12 @@ describe('mnemo init --oui', () => {
 		expect(a.creerLanceur).not.toHaveBeenCalled();
 		expect(a.declarerMcp).toHaveBeenCalledOnce();
 		expect(sortie.texte()).not.toMatch(/projets? détectés?/u);
-		expect(existsSync(join(racine, '.mnemo', 'reglages.json'))).toBe(false);
+		expect(JSON.parse(readFileSync(join(racine, '.mnemo', 'reglages.json'), 'utf8'))).toEqual(REGLAGES_ECRITS);
 	});
 });
 
 describe('mnemo init interactif (entrées simulées)', () => {
-	it('dossier, MCP, modèles oui, lanceur non : aucune question ni liste sur les projets, aucun réglage écrit', async () => {
+	it('dossier, MCP, modèles oui, lanceur non : aucune question ni liste sur les projets, seuls les réglages d\'une mémoire neuve écrits', async () => {
 		const parent = await dossierAvecSousDossiers();
 		const entree = new PassThrough();
 		// dossier : la racine, confirmée ; MCP : défaut (oui) ; modèles : o ; lanceur : n
@@ -104,7 +107,7 @@ describe('mnemo init interactif (entrées simulées)', () => {
 		expect(texte).toMatch(/Dossier Mnemo/u);
 		expect(texte).toContain('Mémoire créée');
 		expect(texte).not.toMatch(/projets? détectés?|Ces projets|Marqueurs de projet|Profondeur/u);
-		expect(existsSync(join(parent, '.mnemo', 'reglages.json'))).toBe(false);
+		expect(JSON.parse(readFileSync(join(parent, '.mnemo', 'reglages.json'), 'utf8'))).toEqual(REGLAGES_ECRITS);
 		expect(a.declarerMcp).toHaveBeenCalledOnce();
 		expect(a.installerModeles).toHaveBeenCalledWith(parent);
 		expect(a.creerLanceur).not.toHaveBeenCalled();

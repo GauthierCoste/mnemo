@@ -1,3 +1,4 @@
+import type { LignesChangees } from '../domaine/informations-ecrites.ts';
 import type { AvancementModele, NiveauModeles, OperationModele, RaisonCarte } from '@mnemo/commun';
 import type { RaisonMuet } from '../domaine/message-muet.ts';
 import type { CauseArret, EvenementHook, Session } from '../domaine/session.ts';
@@ -198,6 +199,15 @@ export interface Historique {
 	 * la session lue dans le trailer `Mnemo-Session` (uuid), ou null.
 	 */
 	journal(depuis: string, limite: number, jusqua?: string): Promise<{ hash: string; dateMs: number; message: string; fichiers: string[]; session: string | null }[]>;
+	/**
+	 * Lignes ajoutées et retirées par chaque commit de la même période que `journal`, par fichier `.md`. Un commit qui
+	 * supprime ou déplace un fichier n'y est pas : ses lignes retirées ne sont pas des informations retirées une à une.
+	 */
+	lignesChangees(depuis: string, limite: number, jusqua?: string): Promise<Map<string, LignesChangees[]>>;
+	/** Un commit de la branche et le contenu de ses fichiers avant et après lui (null : absent) ; null s'il est inconnu. `id` : hash hexadécimal, abrégé ou non. */
+	contenuDuCommit(id: string): Promise<{ hash: string; message: string; fichiers: { chemin: string; avant: string | null; apres: string | null }[] } | null>;
+	/** Tous les commits d'annulation (`mnemo: annule <hash> …`), du plus récent au plus ancien, sans limite de date. */
+	annulations(): Promise<{ hash: string; message: string }[]>;
 }
 
 export interface Verrou {

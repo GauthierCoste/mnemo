@@ -1,6 +1,6 @@
 /** `mnemo init` pilotable : options explicites, sortie `--json`, échec d'une étape hors mémoire qui n'arrête pas la suite. */
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import type { LigneInit } from '@mnemo/contrat';
@@ -102,6 +102,22 @@ describe('mnemo init : options', () => {
 		expect(a.declarerMcp).toHaveBeenCalledOnce();
 		expect(a.installerCommande).toHaveBeenCalledOnce();
 		expect(a.installerModeles).toHaveBeenCalledWith(racine);
+	});
+
+	it('réglages d’une mémoire neuve : un réglage déjà écrit est gardé ; aucun n’est posé si des fiches existaient', async () => {
+		const init = (racine: string) => commandeInit([racine, '--oui', '--sans-mcp'], { sortie: capture().flux, interactif: false, plateforme: 'linux', actions: actions() });
+		const racine = await dossierTemporaire();
+		const fichier = join(racine, '.mnemo', 'reglages.json');
+		mkdirSync(join(racine, '.mnemo'));
+		writeFileSync(fichier, JSON.stringify({ interface: { version: 'complete' } }));
+		await init(racine);
+		expect(JSON.parse(readFileSync(fichier, 'utf8'))).toEqual({ interface: { version: 'complete' }, archiviste: { demander: false } });
+
+		const avecFiches = await dossierTemporaire();
+		mkdirSync(join(avecFiches, '_mnemo'));
+		writeFileSync(join(avecFiches, '_mnemo', 'note.md'), '# Note\n');
+		await init(avecFiches);
+		expect(existsSync(join(avecFiches, '.mnemo', 'reglages.json'))).toBe(false);
 	});
 
 	it('MNEMO_SANS_MCP=1 l’emporte sur --mcp', async () => {
@@ -438,21 +454,29 @@ describe('mnemo init --langue', () => {
 		}
 	});
 
-	it('écrit interface.langue dans .mnemo/reglages.json, sans toucher les autres réglages ; sans l’option, rien n’est écrit', async () => {
+	it('écrit interface.langue dans .mnemo/reglages.json, sans toucher les autres réglages', async () => {
 		const racine = await dossierTemporaire();
 		mkdirSync(join(racine, '.mnemo'), { recursive: true });
 		writeFileSync(join(racine, '.mnemo', 'reglages.json'), JSON.stringify({ interface: { accent: '#112233' }, futur: { cle: 1 } }));
 		const sortie = capture();
 		await commandeInit([racine, '--json', '--sans-mcp', '--sans-modeles', '--sans-commande', '--sans-lanceur', '--langue', 'en'], { sortie: sortie.flux, plateforme: 'linux', actions: actions() });
-		expect(reglages(racine)).toEqual({ interface: { accent: '#112233', langue: 'en' }, futur: { cle: 1 } });
+		expect(reglages(racine)).toEqual({ interface: { accent: '#112233', langue: 'en', version: 'simplifiee' }, archiviste: { demander: false }, futur: { cle: 1 } });
 		expect(lignesJson(sortie.texte()).at(-1)).toEqual({ fin: true, racine, ok: true });
 		// mémoire existante : la langue est écrite quand même
 		await commandeInit([racine, '--json', '--sans-mcp', '--langue', 'fr'], { sortie: capture().flux, plateforme: 'linux', actions: actions() });
 		expect(reglages(racine)).toMatchObject({ interface: { accent: '#112233', langue: 'fr' } });
 
-		const sans = await dossierTemporaire();
-		await commandeInit([sans, '--json', '--sans-mcp'], { sortie: capture().flux, plateforme: 'linux', actions: actions() });
-		expect(existsSync(join(sans, '.mnemo', 'reglages.json'))).toBe(false);
+	});
+
+	it('mémoire neuve : version simplifiée, sans demander avant d’écrire ; mémoire existante : aucun réglage écrit', async () => {
+		const racine = await dossierTemporaire();
+		const init = () => commandeInit([racine, '--json', '--sans-mcp'], { sortie: capture().flux, plateforme: 'linux', actions: actions() });
+		await init();
+		expect(reglages(racine)).toEqual({ interface: { version: 'simplifiee' }, archiviste: { demander: false } });
+		// mémoire d'avant ces réglages : son dossier n'a pas de fichier de réglages
+		rmSync(join(racine, '.mnemo', 'reglages.json'));
+		await init();
+		expect(existsSync(join(racine, '.mnemo', 'reglages.json'))).toBe(false);
 	});
 
 	it('mode texte : la langue écrite est dite', async () => {

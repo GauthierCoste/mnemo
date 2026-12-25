@@ -1165,6 +1165,27 @@ describe('routes : mémoire', () => {
 		expect((await api(c).get(`${ROUTES.fil}?jour=hier`)).statut).toBe(400);
 	});
 
+	it('POST filAnnuler : 404 inconnu, 409 changé depuis (rien n’est écrit), 200 sinon', async () => {
+		const c = await serviceFaux();
+		const url = (id: string) => ROUTES.filAnnuler.replace(':id', id);
+		expect((await api(c).post(url('abc1234'), {})).statut).toBe(404);
+		expect((await api(c).post(url('HEAD'), {})).statut).toBe(404);
+		const texte = (synthese: string) => `---\nid: 01NOTE\ntype: sujet\nupdated: 2026-11-01\n---\n# Note\n\n${synthese}\n`;
+		const chemin = 'projets/alpha/note.md';
+		c.dep.historique.contenuDuCommit = async () => ({ hash: 'abc1234', message: `mnemo: fiche ${chemin} (synthese)`, fichiers: [{ chemin, avant: texte('Avant.'), apres: texte('Après.') }] });
+		await c.dep.coffre.ecrire(chemin, texte('Encore après.'));
+		const conflit = await api(c).post(url('abc1234'), {});
+		expect(conflit.statut).toBe(409);
+		expect(conflit.texte).toContain('a changé depuis');
+		expect(c.dep.fichiers.get(chemin)).toBe(texte('Encore après.'));
+		await c.dep.coffre.ecrire(chemin, texte('Après.'));
+		const fait = await api(c).post(url('abc1234'), {});
+		expect(fait.statut, fait.texte).toBe(200);
+		expect(fait.corps).toEqual({ commit: expect.any(String), fiches: [chemin] });
+		expect(c.dep.fichiers.get(chemin)).toBe(texte('Avant.'));
+		expect(c.dep.commits.at(-1)!.message).toBe(`mnemo: annule abc1234 fiche ${chemin} (synthese)`);
+	});
+
 	it('POST depot : fichier rangé (jamais écrasé : 409), chemins refusés (400) ; rien n’est tapé chez l’archiviste (consigne en fin de lot)', async () => {
 		const c = await serviceFaux();
 		const { port, jeton } = c.service;

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { CHAMPS_REGLAGES, fusionnerFichier, lireReglages, modifierReglages, REGLAGES_PAR_DEFAUT, REGLAGES_RETIRES, reglagesEnFichier, valeurDuReglage } from '../../src/domaine/reglages.ts';
+import { archivisteAutonome, CHAMPS_REGLAGES, fusionnerFichier, lireReglages, modifierReglages, REGLAGES_PAR_DEFAUT, REGLAGES_RETIRES, reglagesEnFichier, valeurDuReglage } from '../../src/domaine/reglages.ts';
+
+describe('archivisteAutonome', () => {
+	it.each([
+		[{}, false],
+		[{ interface: { version: 'complete' } }, false],
+		[{ archiviste: { demander: false } }, true],
+		[{ interface: { version: 'complete' }, archiviste: { demander: false } }, true],
+		[{ interface: { version: 'simplifiee' }, archiviste: { demander: true } }, true],
+	])('%j → %s', (fichier, attendu) => {
+		expect(archivisteAutonome(lireReglages(fichier).reglages)).toBe(attendu);
+	});
+});
 
 describe('réglages : valeurs par défaut', () => {
 	it('reprennent le comportement actuel', () => {
@@ -20,9 +32,9 @@ describe('réglages : valeurs par défaut', () => {
 			memoire: {},
 			recherche: { resultats: 10, chronologie: 30, graphe: 5, reranker: 40, poidsPosition: 0.1, poidsConfiance: 0.05, poidsMemoire: 0.05, poidsFraicheur: 0.05 },
 			modeles: { inactiviteMinutes: 15 },
-			archiviste: { typesAConfirmer: [] },
+			archiviste: { demander: true, typesAConfirmer: [] },
 			service: { port: 4747, navigateur: 'auto' },
-			interface: { accent: '#7df0c6', langue: 'systeme' },
+			interface: { accent: '#7df0c6', langue: 'systeme', version: 'a_choisir' },
 		});
 	});
 

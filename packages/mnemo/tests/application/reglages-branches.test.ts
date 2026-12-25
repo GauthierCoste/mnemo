@@ -62,7 +62,7 @@ describe('réglages branchés', () => {
 			source: { ref: 'réunion', type: 'utilisateur' },
 		});
 		expect(await proposer(dep, demande('clients/c/c.md', 'entite'))).toMatchObject({ statut: 'ecrit', aConfirmer: false });
-		dep.reglages = avec((r) => ({ ...r, archiviste: { typesAConfirmer: ['entite'] } }));
+		dep.reglages = avec((r) => ({ ...r, archiviste: { demander: true, typesAConfirmer: ['entite'] } }));
 		expect(await proposer(dep, demande('clients/d/d.md', 'entite'))).toMatchObject({ statut: 'ecrit', aConfirmer: true });
 		expect(await proposer(dep, demande('projets/p/p.md', 'sujet'))).toMatchObject({ statut: 'ecrit', aConfirmer: false });
 	});

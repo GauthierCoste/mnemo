@@ -1,4 +1,4 @@
-import { arbitrer, doitEtreConfirme } from '../../domaine/arbitrage.ts';
+import { arbitrer, contradictionReprise, doitEtreConfirme, trancherSeul } from '../../domaine/arbitrage.ts';
 import type { Candidat, Existant } from '../../domaine/arbitrage.ts';
 import { ecrireFait, estCategorie, estDate, faitsEgaux, lireFait, LONGUEUR_MAX_CITATION, LONGUEUR_MAX_FAIT, memeEnonce } from '../../domaine/fait.ts';
 import type { Fait, Nature } from '../../domaine/fait.ts';
@@ -6,6 +6,9 @@ import { prochaineAncre } from '../../domaine/fiche.ts';
 import type { Fiche, TypeFiche } from '../../domaine/fiche.ts';
 import { nomDeLaFiche } from '../../domaine/chemin.ts';
 import { confiance } from '../../domaine/regles.ts';
+import { confirmerFait } from '../../domaine/confirmation.ts';
+import { archivisteAutonome } from '../../domaine/reglages.ts';
+import { ditParLaPersonne } from '../entretien/sources-du-fait.ts';
 import type { Dependances } from '../ports.ts';
 import { chargerRegles } from '../regles-du-coffre.ts';
 import { ancreDeFait, aujourdhui, cheminDeFiche, cheminExistant, dossiersManquants, ecrireEtCommiter, enFichier, ficheDeSourceACreer, ficheVide, lireFicheExistante, mentionDeSource, motifCheminInvalide, motifCollision, motifSourceInvalide, motifTitreInvalide, motifTypeInvalide, refuse, TYPES_PERSONNELS, typeDeSourceDe } from '../commun.ts';
@@ -68,6 +71,15 @@ export function motifFaitInvalide(demande: DemandeFait): string | null {
 
 const doublon = (fiche: string, ancre: string | undefined): Resultat => (ancre === undefined ? { statut: 'doublon', fiche } : { statut: 'doublon', fiche, ancre });
 
+async function confirmerParLaPersonne(dep: Dependances, fiche: Fiche, fait: Fait, mention: string, jour: string): Promise<Resultat> {
+	confirmerFait(fiche.faits, fait, jour);
+	if (fait.source !== mention) fait.corroborations = [...(fait.corroborations ?? []), { source: mention, le: jour }];
+	const lignes = ecrireFait(fait);
+	if (!faitsEgaux(lireFait(lignes[0]!, ...lignes.slice(1)), fait)) return refuse('Cette confirmation ne survivrait pas à sa relecture depuis la fiche : reformuler la source.');
+	const commit = await ecrireEtCommiter(dep, [enFichier(dep, fiche)], `mnemo: confirme ${fiche.chemin} ^${fait.ancre ?? ''}`);
+	return { statut: 'ecrit', fiche: fiche.chemin, ...(fait.ancre === undefined ? {} : { ancre: fait.ancre }), aConfirmer: false, commit };
+}
+
 export async function proposerFait(dep: Dependances, demande: DemandeFait): Promise<Resultat> {
 	const motif = motifFaitInvalide(demande);
 	if (motif !== null) return refuse(motif);
@@ -77,6 +89,7 @@ export async function proposerFait(dep: Dependances, demande: DemandeFait): Prom
 
 	const regles = await chargerRegles(dep);
 	const jour = aujourdhui(dep);
+	const autonome = archivisteAutonome(dep.reglages());
 
 	const variante = await cheminExistant(dep, chemin);
 	if (variante !== null) return refuse(variante);
@@ -109,6 +122,8 @@ export async function proposerFait(dep: Dependances, demande: DemandeFait): Prom
 	// Même énoncé qu'un fait vivant de la fiche : rien à écrire.
 	for (const ligne of fiche.faits) {
 		if ('fait' in ligne && !ligne.fait.barre && memeEnonce(fait, ligne.fait)) {
+			// la réponse de la personne à la question que l'agent lui a posée
+			if (autonome && ligne.fait.aConfirmer && demande.source.type === 'utilisateur') return confirmerParLaPersonne(dep, fiche, ligne.fait, source.mention, jour);
 			return doublon(chemin, ligne.fait.ancre);
 		}
 	}
@@ -130,12 +145,14 @@ export async function proposerFait(dep: Dependances, demande: DemandeFait): Prom
 		if (ancien === undefined) return refuse(`L'information à remplacer ^${vise.ancre} n'existe pas dans ${chemin} ou est déjà barrée.`);
 		existant = { fait: ancien, typeSource: await typeDeSourceDe(dep, ancien), date: ancien.valideDebut ?? ancien.appris ?? jour };
 	}
-	const decision = arbitrer(regles, candidat, existant);
+	const arbitrage = arbitrer(regles, candidat, existant);
+	const decision = autonome && ancien !== undefined ? trancherSeul(arbitrage, candidat, await ditParLaPersonne(dep, ancien)) : arbitrage;
 	if (decision === 'doublon') return doublon(chemin, ancien?.ancre);
+	const reprise = autonome && decision === 'remplacer' && ancien !== undefined ? contradictionReprise(candidat, ancien) : undefined;
 
 	fait.confiance = confiance(regles, demande.source.type, demande.nature);
 	// réglage `archiviste.typesAConfirmer` : une fiche de ces types ne reçoit une information qu'à confirmer
-	fait.aConfirmer = doitEtreConfirme(regles, candidat, decision) || dep.reglages().archiviste.typesAConfirmer.includes(fiche.type);
+	fait.aConfirmer = autonome ? decision === 'contradiction' || reprise !== undefined : doitEtreConfirme(regles, candidat, decision) || dep.reglages().archiviste.typesAConfirmer.includes(fiche.type);
 	fait.ancre = prochaineAncre(fiche);
 	if (decision === 'remplacer' && ancien !== undefined) {
 		ancien.barre = true;
@@ -144,6 +161,7 @@ export async function proposerFait(dep: Dependances, demande: DemandeFait): Prom
 	}
 	// Contradiction : on ne tranche pas ; le fait renvoie à celui qu'il contredit, que la confirmation barrera.
 	if (decision === 'contradiction' && ancien?.ancre !== undefined) fait.contredit = ancien.ancre;
+	else if (reprise !== undefined) fait.contredit = reprise;
 
 	const lignes = ecrireFait(fait);
 	if (!faitsEgaux(lireFait(lignes[0]!, ...lignes.slice(1)), fait)) {

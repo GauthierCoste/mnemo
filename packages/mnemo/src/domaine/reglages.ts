@@ -3,8 +3,8 @@
  * valeurs réglables. Les défauts sont le comportement de Mnemo sans fichier. Lecture tolérante (un réglage absent ou invalide
  * prend son défaut, avec un avertissement : jamais d'exception) ; modification stricte (une valeur invalide refuse le lot).
  */
-import { ACCENT_PAR_DEFAUT, CARACTERES_INVISIBLES, CHOIX_LANGUE, estCouleurHex, GROUPES_REGLAGES } from '@mnemo/commun';
-import type { ChoixLangue, GroupeReglage } from '@mnemo/commun';
+import { ACCENT_PAR_DEFAUT, CARACTERES_INVISIBLES, CHOIX_LANGUE, estCouleurHex, GROUPES_REGLAGES, VERSIONS_INTERFACE } from '@mnemo/commun';
+import type { ChoixLangue, GroupeReglage, VersionInterface } from '@mnemo/commun';
 import { estTypeFiche } from './fiche.ts';
 import type { TypeFiche } from './fiche.ts';
 import { estObjet } from './valeurs.ts';
@@ -47,11 +47,15 @@ export type Reglages = {
 		poidsFraicheur: number;
 	};
 	modeles: { inactiviteMinutes: number };
-	archiviste: { typesAConfirmer: TypeFiche[] };
+	archiviste: {
+		/** Vrai : les écritures sensibles des agents attendent l'utilisateur (sans effet dans la version simplifiée, voir `archivisteAutonome`). */
+		demander: boolean;
+		typesAConfirmer: TypeFiche[];
+	};
 	service: { port: number; navigateur: Navigateur };
 	/** Couleur principale de l'interface, `#rrggbb` ; l'interface la pose sur `--ac` à l'exécution. */
 	/** `langue` : langue de l'interface ; `systeme` la laisse suivre le système de qui l'affiche. */
-	interface: { accent: string; langue: ChoixLangue };
+	interface: { accent: string; langue: ChoixLangue; version: VersionInterface };
 };
 
 /** Quand une modification prend effet : tout de suite, au redémarrage du service, au prochain démarrage des modèles. */
@@ -202,6 +206,15 @@ export const CHAMPS_REGLAGES: readonly ChampReglage[] = [
 		min: 0,
 		max: 100,
 		unite: '%',
+		effet: 'immediat',
+	},
+	{
+		cle: 'archiviste.demander',
+		groupe: 'archiviste',
+		libelle: 'Demander avant d’écrire',
+		explication: 'Les écritures sensibles des agents (information déduite, à enjeu, fusion, suppression) attendent une validation. Éteint : elles s’écrivent seules et s’annulent depuis « Appris ».',
+		genre: 'booleen',
+		defaut: true,
 		effet: 'immediat',
 	},
 	{
@@ -370,6 +383,16 @@ export const CHAMPS_REGLAGES: readonly ChampReglage[] = [
 		choix: CHOIX_LANGUE.map((valeur) => ({ valeur, libelle: valeur })),
 		effet: 'immediat',
 	},
+	{
+		cle: 'interface.version',
+		groupe: 'interface',
+		libelle: 'Version de l’interface',
+		explication: 'Version simplifiée (sessions, agents, mémoire) ou complète ; « a_choisir » affiche la complète et propose la simplifiée.',
+		genre: 'choix',
+		defaut: 'a_choisir',
+		choix: VERSIONS_INTERFACE.map((valeur) => ({ valeur, libelle: valeur })),
+		effet: 'immediat',
+	},
 ];
 
 /**
@@ -466,6 +489,12 @@ function defauts(): Reglages {
 }
 
 export const REGLAGES_PAR_DEFAUT: Reglages = defauts();
+
+/** Réglages écrits à la création d'une mémoire ; une mémoire existante garde les défauts, donc son comportement. */
+export const REGLAGES_NOUVELLE_MEMOIRE = { 'interface.version': 'simplifiee', 'archiviste.demander': false } as const;
+
+/** Vrai si les agents écrivent sans attendre l'utilisateur. */
+export const archivisteAutonome = (r: Reglages): boolean => r.interface.version === 'simplifiee' || !r.archiviste.demander;
 
 /**
  * Réglages d'un contenu de fichier déjà analysé (`undefined` : pas de fichier). Tolérante : un réglage absent prend son défaut,

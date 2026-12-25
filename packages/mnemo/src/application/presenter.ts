@@ -1,3 +1,4 @@
+import { DOSSIERS_FIXES } from '@mnemo/commun';
 import { AVERTISSEMENT, encadrer, estEncadre, neutraliser } from '../domaine/contexte.ts';
 import { libelleEtendue } from '../domaine/etendue.ts';
 import { estLotDeFiches } from '../domaine/lot.ts';
@@ -9,6 +10,7 @@ import type { AvecAvertissements } from '@mnemo/commun';
 import type { BilanDeRepartition, Resultat } from './commun.ts';
 import type { ResultatSource } from './extraire-source.ts';
 import type { Lu } from './lire.ts';
+import type { ResultatLotApplique } from './lots-autonomes.ts';
 import type { ResultatLotPropose } from './lots.ts';
 import type { Listing } from './lister.ts';
 
@@ -171,12 +173,30 @@ const SORTS = {
 	fiche_absente: 'retiré (sa fiche n’existe plus : supprimée ou déplacée)',
 } as const;
 
+const lotsDecides = (decides: ResultatLotPropose['decides']): string => {
+	const sorts = decides.map((l) => `- lot ${l.id} (${l.genre}, ${estLotDeFiches(l) ? `${l.lignes.length} fiche(s)` : l.fiche}) : ${SORTS[l.decision.sort]}${l.decision.sort === 'valide' ? `, ${l.decision.lignes.length}/${l.lignes.length} ligne(s), commit ${l.decision.commit}` : ''}`);
+	return sorts.length === 0 ? '' : `\nLots décidés depuis ta proposition précédente :\n${sorts.join('\n')}`;
+};
+const objetDuLot = (r: { genre: string; fiche: string; lignes: number }): string => (r.genre === 'supprimer_fiches' ? `${r.lignes} fiche(s)` : `${r.lignes} ligne(s) dans ${r.fiche}`);
+
+/** Lot appliqué tout de suite (agents autonomes), et les lignes qui restent à l'utilisateur. */
+export function presenterLotApplique(r: ResultatLotApplique): string {
+	const tete = `Lot appliqué : ${r.genre}, ${objetDuLot(r)} — commit ${r.commit}.${r.changements.length === 0 ? '' : ` Changé : ${r.changements.join(' ; ')}.`}`;
+	const reste = r.enAttente === null ? '' : `\nLot ${r.enAttente.lot} en attente : ${r.enAttente.lignes} ligne(s) que seul l'utilisateur valide (information qu'il a dite, ou consigne). Pose-lui la question dans cette session ; il valide dans Mnemo.`;
+	return texteAvecAvertissements(neutraliser(`${reste === '' ? tete : tronquerTexte(tete, LIMITE_SORTIE / 2, 'utf16')}${reste}${lotsDecides(r.decides)}`), r);
+}
+
+/** Ce qu'un agent fait d'une écriture qui attend l'utilisateur ; vide si rien n'attend. `autonome` : `archivisteAutonome`. */
+export function suiteAConfirmer(r: Resultat, autonome: boolean): string {
+	if (r.statut !== 'ecrit' || !r.aConfirmer) return '';
+	const parLAgent = autonome && !r.fiche.startsWith(`${DOSSIERS_FIXES.profils}/`);
+	return `\nPose la question à l'utilisateur dans cette session ; ${parLAgent ? 's\'il est d\'accord, propose à nouveau la même écriture avec une source de type `utilisateur`' : 'il confirme dans Mnemo'}.`;
+}
+
 /** Lot enregistré (`proposer_lot`), puis le sort des lots décidés depuis la proposition précédente. */
 export function presenterLotPropose(r: ResultatLotPropose): string {
-	const objet = r.genre === 'supprimer_fiches' ? `${r.lignes} fiche(s)` : `${r.lignes} ligne(s) dans ${r.fiche}`;
-	const tete = `Lot ${r.lot} proposé : ${r.genre}, ${objet}. Rien n'est écrit : l'utilisateur le valide (ou une partie) dans Mnemo.`;
-	const sorts = r.decides.map((l) => `- lot ${l.id} (${l.genre}, ${estLotDeFiches(l) ? `${l.lignes.length} fiche(s)` : l.fiche}) : ${SORTS[l.decision.sort]}${l.decision.sort === 'valide' ? `, ${l.decision.lignes.length}/${l.lignes.length} ligne(s), commit ${l.decision.commit}` : ''}`);
-	return borne(neutraliser(sorts.length === 0 ? tete : `${tete}\nLots décidés depuis ta proposition précédente :\n${sorts.join('\n')}`));
+	const tete = `Lot ${r.lot} proposé : ${r.genre}, ${objetDuLot(r)}. Rien n'est écrit : l'utilisateur le valide (ou une partie) dans Mnemo. Pose-lui la question dans cette session.`;
+	return borne(neutraliser(`${tete}${lotsDecides(r.decides)}`));
 }
 
 export function presenterResultat(resultat: Resultat): string {

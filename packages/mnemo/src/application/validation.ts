@@ -285,7 +285,7 @@ export const TABLES_ARGUMENTS = {
 		citation: { sorte: 'chaine', requis: false, description: 'corroborer : passage cité de la source ajoutée (une ligne, 500 caractères au plus).' },
 		texte: { sorte: 'chaine', requis: false, description: 'retoucher_information : le texte corrigé (coquille, nom, ponctuation) ; un nombre, une date, une durée ou un montant changé est refusé : `proposer` avec `remplace`.' },
 		categorie: { sorte: 'chaine', requis: false, description: 'retoucher_information : la nouvelle catégorie ; entrer dans montant, echeance ou perimetre, ou en sortir, est refusé.' },
-		genre: { sorte: { choix: GENRES_LOT }, requis: false, description: 'proposer_lot : fusionner (doublons), supprimer ou confirmer des informations de la fiche `id` ; supprimer_fiches : supprimer les fiches de `lignes` (consignes comprises), sans `id`. Rien n\'est écrit : l\'utilisateur valide le lot dans Mnemo ; seul lui supprime ou confirme.' },
+		genre: { sorte: { choix: GENRES_LOT }, requis: false, description: 'proposer_lot : fusionner (doublons), supprimer ou confirmer des informations de la fiche `id` ; supprimer_fiches : supprimer les fiches de `lignes` (consignes comprises), sans `id`. Appliqué tout de suite ou en attente de l\'utilisateur, selon ses réglages : la réponse le dit.' },
 		lignes: { sorte: { objets: LIGNE_DE_LOT, nombre: [1, LIGNES_MAX_LOT] }, requis: false, description: 'proposer_lot : fusionner { garder, absorber[] } ; supprimer, confirmer { ancre } (« f-0001 » ou « ^f-0001 ») ; supprimer_fiches { fiche, redirection? }.' },
 		motif: { sorte: 'chaine', requis: false, description: 'proposer_lot : pourquoi ce lot, en une ligne (montré à l\'utilisateur).' },
 	},

@@ -1,5 +1,5 @@
 import { ENTETE_REMPLACEMENT, ROUTES } from '@mnemo/contrat';
-import type { BilanAmorceVue, ReponseEcarteesToujours, ReponseInjectionAutomatique, DossierVue, FilVue, GitDossierVue, MessageServeur, NiveauDossiersVue, ReponseDepot, ReponseDepotTraiter, ReponseDocuments, ReponseLancement, ReponseMarquerTraite, FenetreVue, LueVue, ReponseAServir, ReponseArretModeles, ReponseNiveauModeles, ReponseFenetres, ReponseProfils, ReponseQuotas, ReponseRecherche, ReponseServis, ReponseTraiter, ResultatEcriture, SanteVue, SessionTermineeVue } from '@mnemo/contrat';
+import type { BilanAmorceVue, ReponseEcarteesToujours, ReponseEcritureAnnulee, ReponseInjectionAutomatique, DossierVue, FilVue, GitDossierVue, MessageServeur, NiveauDossiersVue, ReponseDepot, ReponseDepotTraiter, ReponseDocuments, ReponseLancement, ReponseMarquerTraite, FenetreVue, LueVue, ReponseAServir, ReponseArretModeles, ReponseNiveauModeles, ReponseFenetres, ReponseProfils, ReponseQuotas, ReponseRecherche, ReponseServis, ReponseTraiter, ResultatEcriture, SanteVue, SessionTermineeVue } from '@mnemo/contrat';
 import { avertissementsDe, CARACTERES_INVISIBLES, CHEMINS_LOT_MAX, demandeTout, estNiveauModeles, modelesPermis, NIVEAUX_MODELES, nomAffichable, OBJECTIF_MAX, PROFIL_TRAVAIL, SAUF_MAX } from '@mnemo/commun';
 import type { AvecAvertissements, NiveauModeles } from '@mnemo/commun';
 import { amorcer, marquerTraitees } from '../../application/amorcer.ts';
@@ -26,6 +26,7 @@ import { dependancesDeSession } from '../../application/modeles-de-session.ts';
 import { fichesDemandees } from '../../application/fiches-demandees.ts';
 import { notesDuClassement, noteDuPorteur, porteursRecents, vecteurDuPorteur } from '../../application/porteurs-recents.ts';
 import type { EntreeHook } from '../../application/evenements.ts';
+import { annulerEcriture } from '../../application/annuler.ts';
 import { filDuJour } from '../../application/fil.ts';
 import { historiqueDesSessions } from '../../application/historique.ts';
 import { lireElement, motifIntrouvable } from '../../application/lire.ts';
@@ -1108,6 +1109,18 @@ export function routes(ctx: ContexteRoutes): Route[] {
 					if (erreur instanceof Error && /^Date invalide/u.test(erreur.message)) throw new ErreurHttp(400, erreur.message);
 					throw erreur;
 				}
+			},
+		},
+		{
+			methode: 'POST',
+			chemin: ROUTES.filAnnuler,
+			action: async (r) => {
+				const resultat = await annulerEcriture(dep, r.id);
+				if (resultat.statut === 'inconnu') throw new ErreurHttp(404, resultat.motif);
+				if (resultat.statut === 'conflit') throw new ErreurHttp(409, resultat.motif);
+				ctx.diffuser({ type: 'memoire', modifieeMs: Date.now() });
+				journaliser(resultat);
+				return ok({ commit: resultat.commit, fiches: resultat.fiches } satisfies ReponseEcritureAnnulee);
 			},
 		},
 

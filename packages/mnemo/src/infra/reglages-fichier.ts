@@ -44,6 +44,13 @@ function contenuDuFichier(racine: string): unknown {
 	}
 }
 
+/** Vrai si le fichier contient le réglage `cle` (« groupe.nom »), quelle que soit sa valeur. */
+export function reglageEcrit(racine: string, cle: string): boolean {
+	const [groupe, nom] = cle.split('.') as [string, string];
+	const contenu = (contenuDuFichier(racine) as Record<string, Record<string, unknown> | undefined> | undefined)?.[groupe];
+	return contenu?.[nom] !== undefined;
+}
+
 /**
  * Écrit les réglages `cles` (par défaut : tous) dans le fichier, seulement s'ils diffèrent du défaut ; le reste du fichier
  * (réglages inconnus d'une version plus récente, entrées invalides non touchées) est gardé tel quel. Provisoire 0600 dans

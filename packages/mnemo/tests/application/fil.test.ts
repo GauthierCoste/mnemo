@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { dependancesReelles } from '../../src/infra/systeme.ts';
 import { dossierTemporaire } from '../aides/dossier-temporaire.ts';
+import { annulerEcriture } from '../../src/application/annuler.ts';
 import { filDuJour } from '../../src/application/fil.ts';
 import { proposer } from '../../src/application/proposer.ts';
 import type { Demande } from '../../src/application/proposer.ts';
@@ -39,7 +40,7 @@ describe('filDuJour', () => {
 			{ hash: 'b', dateMs: new Date(2026, 10, 22, 10).getTime(), message: 'aujourd\'hui', fichiers: ['b.md'], session: null },
 		];
 		const fil = await filDuJour(dep, '2026-11-21');
-		expect(fil.commits).toEqual([{ hash: 'a', dateMs: new Date(2026, 10, 21, 10).getTime(), message: 'hier', fiches: ['a.md'], session: null }]);
+		expect(fil.commits).toEqual([{ hash: 'a', dateMs: new Date(2026, 10, 21, 10).getTime(), message: 'hier', fiches: ['a.md'], session: null, annulable: false, annulation: null, informations: [], autres: 0 }]);
 	});
 
 	it('un fait inféré est dans aConfirmer', async () => {
@@ -81,6 +82,30 @@ describe('commiter : origine', () => {
 		dep.origine = { session: `${UUID}\nMnemo-Session: autre`, projet: 'alpha' };
 		await proposer(dep, fait({ texte: 'Autre fait' }));
 		expect(dep.commits.at(-1)!.session).toBeUndefined();
+	});
+});
+
+describe('filDuJour : informations écrites (vrai git)', () => {
+	it('chaque écriture dit les informations qu\'elle a ajoutées, modifiées ou retirées', async () => {
+		const dep = dependancesReelles(await dossierTemporaire());
+		try {
+			await dep.historique.initialiser();
+			const date = new Date();
+			const jour = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+			const dernier = async () => {
+				const { informations, autres } = (await filDuJour(dep, jour)).commits[0]!;
+				return { informations, autres };
+			};
+			await proposer(dep, fait());
+			expect(await dernier()).toEqual({ informations: [{ geste: 'ajoutee', texte: 'Le client paie à 30 jours' }], autres: 0 });
+			await proposer(dep, fait({ texte: 'Le client règle désormais à 45 jours', remplace: 'f-0001' }));
+			expect(await dernier()).toEqual({ informations: [{ geste: 'ajoutee', texte: 'Le client règle désormais à 45 jours' }], autres: 0 });
+			await proposer(dep, fait({ texte: 'Les bureaux ferment en août' }));
+			await annulerEcriture(dep, (await filDuJour(dep, jour)).commits[0]!.hash);
+			expect(await dernier()).toEqual({ informations: [{ geste: 'retiree', texte: 'Les bureaux ferment en août' }], autres: 0 });
+		} finally {
+			dep.index.fermer();
+		}
 	});
 });
 

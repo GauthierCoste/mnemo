@@ -2,6 +2,7 @@ import { avecConsigne, lireConsigne } from '../../domaine/consigne.ts';
 import type { Consigne, Niveau, Regle } from '../../domaine/consigne.ts';
 import { ecrireFiche, lireFiche } from '../../domaine/fiche.ts';
 import type { Fiche } from '../../domaine/fiche.ts';
+import { archivisteAutonome } from '../../domaine/reglages.ts';
 import { motifRegleInvalide } from '../../domaine/regles-verifiees.ts';
 import type { Dependances } from '../ports.ts';
 import { aujourdhui, cheminDeFiche, cheminExistant, ecrireEtCommiter, lireFicheExistante, mentionDeSource, motifCheminInvalide, motifSourceInvalide, refuse, texteDeFiche } from '../commun.ts';
@@ -9,8 +10,8 @@ import type { Resultat, SourceProposee } from '../commun.ts';
 
 /**
  * Réglage de l'appelant : `appliquerDirectement` vrai seulement pour un canal où parle l'utilisateur lui-même (CLI, service
- * HTTP). Faux (défaut, et toujours pour le serveur MCP, où seul un agent appelle) : la source déclarée ne suffit pas, toute
- * demande devient une `proposition` et `retirerProposition` est refusé.
+ * HTTP). Faux (défaut, et toujours pour le serveur MCP, où seul un agent appelle) : `retirerProposition` est refusé, et toute
+ * demande devient une `proposition`, sauf si les agents sont autonomes (`archivisteAutonome`) et la source `utilisateur`.
  */
 export type ReglagesNiveau = { appliquerDirectement: boolean };
 
@@ -46,6 +47,7 @@ export async function proposerNiveau(dep: Dependances, demande: DemandeNiveau, r
 	if (retirer && (demande.niveau !== undefined || demande.regle !== undefined)) return refuse('retirerProposition rejette la proposition : sans « niveau » ni « regle ».');
 	// l'utilisateur seul applique ou rejette : sa source déclarée ne compte que sur un canal de confiance
 	const parUtilisateur = demande.source.type === 'utilisateur' && reglages.appliquerDirectement;
+	const applique = parUtilisateur || (demande.source.type === 'utilisateur' && archivisteAutonome(dep.reglages()));
 	if (retirer && !parUtilisateur) return refuse('Seul l\'utilisateur rejette une proposition de niveau (depuis l\'interface ou la ligne de commande, pas par un agent).');
 	if (!retirer && demande.niveau === undefined && demande.regle === undefined) return refuse('Rien à changer : donner « niveau », « regle », ou « retirerProposition ».');
 	if (demande.regle !== undefined) {
@@ -77,10 +79,10 @@ export async function proposerNiveau(dep: Dependances, demande: DemandeNiveau, r
 		if (niveau === 'verifiee' && (regle === undefined || motifRegleInvalide(regle) !== null)) {
 			return refuse('Le niveau « verifiee » exige une règle valide (« chemins_interdits » ou « commandes_interdites », 1 à 20 motifs).');
 		}
-		if (!parUtilisateur && niveau === actuelle.niveau && memeRegle(regle, actuelle.regle)) {
+		if (!applique && niveau === actuelle.niveau && memeRegle(regle, actuelle.regle)) {
 			return refuse(`Rien à proposer : la consigne ${chemin} est déjà à ce niveau, avec cette règle.`);
 		}
-		if (!parUtilisateur) {
+		if (!applique) {
 			suivante = { ...actuelle, proposition: { niveau, ...(demande.regle === undefined ? {} : { regle: demande.regle }), date, source: mention.mention } };
 			action = 'propose niveau';
 		} else {

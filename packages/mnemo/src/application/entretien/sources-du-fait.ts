@@ -1,5 +1,6 @@
 import { cleDeCasse } from '../../domaine/chemin.ts';
 import type { Fait } from '../../domaine/fait.ts';
+import type { Fiche } from '../../domaine/fiche.ts';
 import { typeSourcePersonnel } from '../../domaine/regles.ts';
 import type { TypeSource } from '../../domaine/regles.ts';
 import { lienDeMention, RE_LIEN_SOURCE, typeDeFicheSource } from '../commun.ts';
@@ -38,6 +39,17 @@ export async function typeDeSource(dep: Pick<Dependances, 'coffre'>, mention: st
 	if (personnel !== null) return personnel;
 	const fiche = ficheDeLaMention(mention, designee);
 	return fiche === null ? 'inconnue' : typeDeFicheSource(dep, fiche, cache);
+}
+
+/** Vrai si une source de l'information, première ou corroboration, est l'utilisateur, ou si elle n'a pas de `src:` (écrite à la main). */
+export async function ditParLaPersonne(dep: Pick<Dependances, 'coffre'>, fait: Fait, designee?: Designee, cache?: Map<string, TypeSource>): Promise<boolean> {
+	return fait.source === undefined || (await sourcesDuFait(dep, fait, designee, cache)).some((s) => s.type === 'utilisateur');
+}
+
+/** Vrai si une information de la fiche, barrée ou non, est dite par la personne. */
+export async function contientUneParole(dep: Pick<Dependances, 'coffre'>, fiche: Fiche, designee?: Designee, cache?: Map<string, TypeSource>): Promise<boolean> {
+	for (const ligne of fiche.faits) if ('fait' in ligne && (await ditParLaPersonne(dep, ligne.fait, designee, cache))) return true;
+	return false;
 }
 
 /** Les sources d'une information, dans l'ordre de la fiche : la première (`src:`), puis chaque corroboration. */

@@ -1,6 +1,10 @@
+import { annulationEnVigueur, commitAnnule, estEcritureAnnulable } from '../domaine/annulation.ts';
+import type { Annulation } from '../domaine/annulation.ts';
 import { lireConsigne, niveauPropose } from '../domaine/consigne.ts';
 import type { Consigne, Niveau } from '../domaine/consigne.ts';
 import type { ElementIndexe } from '../domaine/elements.ts';
+import { informationsEcrites } from '../domaine/informations-ecrites.ts';
+import type { InformationEcrite } from '../domaine/informations-ecrites.ts';
 import { appliquerCibles, lireModificationProposee, nomsDesCibles, TYPES_A_CONFIRMER } from '../domaine/modification.ts';
 import { aujourdhui, lireFicheExistante } from './commun.ts';
 import type { Dependances } from './ports.ts';
@@ -16,7 +20,11 @@ const RE_JOUR = /^(\d{4})-(\d{2})-(\d{2})$/u;
  * répétitions) ; `proposition` n'est posée que pour une proposition de session. Confirmer, corriger, rejeter = `proposer`.
  */
 export type Fil = {
-	commits: { hash: string; dateMs: number; message: string; fiches: string[]; session: string | null }[];
+	/**
+	 * `annulable` : `annulerEcriture` sait la défaire ; `annulation` : le commit qui l'a défaite, tant qu'il n'est pas annulé
+	 * lui-même ; `informations` : ce que l'écriture a changé, `autres` de plus n'y sont pas.
+	 */
+	commits: { hash: string; dateMs: number; message: string; fiches: string[]; session: string | null; annulable: boolean; annulation: string | null; informations: InformationEcrite[]; autres: number }[];
 	/** Vrai si le journal a atteint sa limite (500) : des commits plus anciens du jour manquent peut-être. */
 	tronque: boolean;
 	aConfirmer: ElementIndexe[];
@@ -37,6 +45,13 @@ function bornesDuJour(jour: string): [number, number, string] | null {
 	return [debut.getTime(), suivant.getTime(), `${suivant.getFullYear()}-${deux(suivant.getMonth() + 1)}-${deux(suivant.getDate())}`];
 }
 
+export async function annulationsConnues(dep: Dependances): Promise<Annulation[]> {
+	return (await dep.historique.annulations()).flatMap(({ hash, message }) => {
+		const annule = commitAnnule(message);
+		return annule === null ? [] : [{ hash, annule }];
+	});
+}
+
 /** Le fil du jour (aujourd'hui par défaut, `AAAA-MM-JJ` en heure locale) : commits, éléments à confirmer, montées de niveau, modifications proposées. */
 export async function filDuJour(dep: Dependances, jour: string = aujourdhui(dep)): Promise<Fil> {
 	const bornes = bornesDuJour(jour);
@@ -45,9 +60,12 @@ export async function filDuJour(dep: Dependances, jour: string = aujourdhui(dep)
 
 	// Le journal s'arrête à la fin du jour : des commits plus récents ne noient pas ceux du jour demandé.
 	const journal = await dep.historique.journal(jour, COMMITS_MAX, lendemain);
+	const annulations = await annulationsConnues(dep);
+	// un jour d'import peut dépasser la sortie admise : le fil se lit alors par les messages
+	const lignes = await dep.historique.lignesChangees(jour, COMMITS_MAX, lendemain).catch(() => new Map<string, never[]>());
 	const commits = journal
 		.filter((c) => c.dateMs >= debut && c.dateMs < fin)
-		.map((c) => ({ hash: c.hash, dateMs: c.dateMs, message: c.message, fiches: c.fichiers.filter((f) => f.endsWith('.md')), session: c.session }));
+		.map((c) => ({ hash: c.hash, dateMs: c.dateMs, message: c.message, fiches: c.fichiers.filter((f) => f.endsWith('.md')), session: c.session, annulable: estEcritureAnnulable(c.message, c.fichiers), annulation: annulationEnVigueur(annulations, c.hash), ...informationsEcrites(lignes.get(c.hash) ?? []) }));
 
 	const aConfirmer = await dep.index.elements({ statuts: ['a_confirmer'] });
 

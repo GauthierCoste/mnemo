@@ -24,6 +24,20 @@ export function arbitrer(regles: Regles, candidat: Candidat, existant?: Existant
 	return candidat.date > existant.date ? 'contradiction' : 'doublon';
 }
 
+/**
+ * Décision quand les agents écrivent sans attendre l'utilisateur : la parole de la personne (`ditParLaPersonne`) n'est
+ * jamais remplacée par une autre source ; toute autre information contredite est remplacée.
+ */
+export function trancherSeul(decision: Decision, candidat: Candidat, ditParLaPersonne: boolean): Decision {
+	if (decision !== 'remplacer' && decision !== 'contradiction') return decision;
+	return ditParLaPersonne && candidat.typeSource !== 'utilisateur' ? 'contradiction' : 'remplacer';
+}
+
+/** Contradiction en attente que `candidat` reprend quand il remplace `ancien` sans venir de la personne : l'ancre contredite. */
+export function contradictionReprise(candidat: Candidat, ancien: Fait): string | undefined {
+	return ancien.aConfirmer && candidat.typeSource !== 'utilisateur' ? ancien.contredit : undefined;
+}
+
 /** Vrai si l'écriture doit attendre la confirmation de l'humain. */
 export function doitEtreConfirme(regles: Regles, candidat: Candidat, decision: Decision): boolean {
 	if (decision === 'contradiction') return true;

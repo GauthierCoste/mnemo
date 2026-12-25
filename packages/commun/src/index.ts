@@ -22,3 +22,4 @@ export * from './reglages.ts';
 export * from './serveurs-mcp.ts';
 export * from './taille.ts';
 export * from './texte.ts';
+export * from './version-interface.ts';

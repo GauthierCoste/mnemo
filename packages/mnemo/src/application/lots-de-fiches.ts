@@ -1,17 +1,19 @@
 import { cleDeCasse, positionDeFiche } from '../domaine/chemin.ts';
 import { lireConsigne } from '../domaine/consigne.ts';
-import { analyserFiche } from '../domaine/fiche.ts';
+import { analyserFiche, estAnomalieBloquante } from '../domaine/fiche.ts';
 import type { Fiche } from '../domaine/fiche.ts';
 import { estLotDeFiches } from '../domaine/lot.ts';
 import type { Lot } from '../domaine/lot.ts';
 import { dependancesDeLigne, ficheDeLigne } from '../domaine/lot-de-fiches.ts';
 import type { LigneDeFiche, LotDeFiches } from '../domaine/lot-de-fiches.ts';
 import { ecrirePortee } from '../domaine/portee.ts';
+import type { TypeSource } from '../domaine/regles.ts';
 import { tronquerTexte } from '../domaine/texte.ts';
 import { cheminDeFiche, ecrireEtCommiter, motifCheminInvalide, varianteDeCasse } from './commun.ts';
 import { motifIntouchable } from './entretien/garde.ts';
 import { lireLaMemoire } from './entretien/memoire-lue.ts';
 import type { MemoireLue } from './entretien/memoire-lue.ts';
+import { contientUneParole } from './entretien/sources-du-fait.ts';
 import { ligneASignaler, retirerFiches } from './entretien/retirer-fiches.ts';
 import type { Suppression } from './entretien/retirer-fiches.ts';
 import { decidesDepuisLaPrecedente, motifDuChoix, motifDuMotifDeLot, motifLotsEnAttente, refus } from './lots-communs.ts';
@@ -22,7 +24,7 @@ import type { Dependances } from './ports.ts';
 export type LigneDeFicheProposee = { fiche: string; redirection?: string };
 /**
  * Lot de fiches à supprimer (consignes comprises) proposé par l'archiviste (`entretenir` › `proposer_lot`, genre
- * `supprimer_fiches`) : enregistré dans l'état local, jamais appliqué ici ; seul l'utilisateur le valide, par le service.
+ * `supprimer_fiches`) : enregistré dans l'état local, jamais appliqué ici (`lots-autonomes.ts` l'applique selon les réglages).
  */
 export type DemandeLotDeFiches = { action: 'proposer_lot'; genre: 'supprimer_fiches'; lignes: LigneDeFicheProposee[]; motif: string };
 
@@ -226,6 +228,25 @@ export async function proposerLotDeFiches(dep: Dependances, demande: Pick<Demand
 	const lot: LotDeFiches = { id: dep.systeme.nouvelId(), genre: 'supprimer_fiches', lignes, motif, proposeMs: dep.systeme.maintenant().getTime(), session: dep.origine?.session ?? null };
 	await dep.lots.enregistrer(lot);
 	return { statut: 'lot_propose', lot: lot.id, fiche: '', genre: 'supprimer_fiches', lignes: lignes.length, decides };
+}
+
+/**
+ * Lignes que seul l'utilisateur valide : consigne, fiche illisible ou qui contient une information dite par la personne, et
+ * toute ligne qui dépend de l'une d'elles.
+ */
+export async function lignesReserveesDeFiches(dep: Dependances, lot: LotDeFiches): Promise<number[]> {
+	const memoire = await lireLaMemoire(dep);
+	const s = situationDe(memoire);
+	const etat = etatDuLot(lot, s);
+	const cache = new Map<string, TypeSource>();
+	const protegees = new Set<number>();
+	for (const [i, chemin] of etat.actuels.entries()) {
+		const fiche = chemin === null ? undefined : s.fiches.get(chemin);
+		if (fiche === undefined) continue;
+		const illisible = analyserFiche(fiche.chemin, memoire.textes.get(fiche.chemin)!).anomalies.some(estAnomalieBloquante);
+		if (illisible || fiche.type === 'consigne' || (await contientUneParole(dep, fiche, memoire.designee, cache))) protegees.add(i);
+	}
+	return lot.lignes.map((_, i) => i).filter((i) => etat.fermeture(i).some((j) => protegees.has(j)));
 }
 
 /**

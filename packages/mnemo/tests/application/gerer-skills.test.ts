@@ -240,6 +240,14 @@ describe('skills d\'un profil', () => {
 		expect(dep.fichiers.get(cheminMenage)).toBe(MENAGE.texte);
 	});
 
+	it('menage restée la version où tout lot attendait l\'utilisateur : remplacée par la version actuelle au dépôt', async () => {
+		const dep = await avecProfils();
+		const ancienne = ANCIENNES_SKILLS.archiviste!.find((s) => s.nom === 'menage' && s.texte.includes('l\'utilisateur valide tout ou une partie'))!.texte;
+		dep.fichiers.set(cheminMenage, ancienne);
+		expect(await deposerSkillsParDefaut(dep, 'archiviste')).not.toBeNull();
+		expect(dep.fichiers.get(cheminMenage)).toBe(MENAGE.texte);
+	});
+
 	it('modifier une skill fournie : « modifiee », plus jamais réécrite par le dépôt ; revenir à l\'origine réécrit la version fournie', async () => {
 		const dep = await avecProfils();
 		const { empreinte } = (await detailSkill(dep, 'menage', 'archiviste'))!;

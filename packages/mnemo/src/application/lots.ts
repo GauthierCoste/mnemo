@@ -26,7 +26,7 @@ export type { DemandeLotDeFiches, LigneDeFicheDetaillee, LotDeFichesDetaille } f
 
 /**
  * Lot d'informations proposé par l'archiviste (`entretenir` › `proposer_lot`) sur la fiche `id` : enregistré dans l'état
- * local, jamais appliqué ici. Seul l'utilisateur le valide (ligne par ligne s'il veut) ou le rejette, par le service.
+ * local, jamais appliqué ici. L'utilisateur le valide (ligne par ligne s'il veut) ou le rejette par le service ; `lots-autonomes.ts` l'applique selon les réglages.
  */
 export type DemandeLotDInformations = { action: 'proposer_lot'; id: string; genre: GenreLotInformations; lignes: LigneDeLot[]; motif: string };
 /** Lot proposé : d'informations d'une fiche, ou de fiches à supprimer (`supprimer_fiches`, sans `id`). */
@@ -223,7 +223,7 @@ export async function lotsEnAttente(dep: Dependances): Promise<(LotDetaille | Lo
 }
 
 /**
- * Valide un lot (utilisateur seulement, par le service). Un lot de fiches : `validerLotDeFiches`, sous le même verrou, puis
+ * Valide un lot (l'utilisateur par le service, ou `traiterLot` quand les agents sont autonomes). Un lot de fiches : `validerLotDeFiches`, sous le même verrou, puis
  * la même réindexation. Un lot d'informations : applique les lignes `indices` (toutes ou une partie) en un commit
  * `mnemo: <verbe> <n> information(s) <fiche>`, sous verrou, puis réindexe. Refusé (lot gardé) : choix invalide, lignes qui
  * ne s'appliquent pas. Les lignes déjà dans l'état visé (`ligneDejaAppliquee`) sont laissées ; toutes : le lot est retiré

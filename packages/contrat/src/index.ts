@@ -535,6 +535,7 @@ export type MessageClient =
  * - `lotRejeter` POST (corps vide ou `{}`) → `ReponseRejetLot` : le lot disparaît, rien n'est écrit (404 : inconnu ou déjà décidé) ;
  * - `deplacer` POST `{ id, dossier, nom? }` → `ResultatEcriture` (`fiche` : le nouveau chemin ; la fiche d'un dossier emporte tout son dossier) ;
  * - `fil` GET `?jour=AAAA-MM-JJ` → `FilVue` ;
+ * - `filAnnuler` POST (id : le commit) → `ReponseEcritureAnnulee` (404 : commit inconnu ; 409 : ce qu'il a écrit a changé depuis, rien n'est écrit) ;
  * - `graphe` GET → `DonneesGraphe` ;
  * - `fiche` GET `?chemin=` (et `tout=1` : toutes ses sessions) → `FicheVue` (404 : la fiche n'existe pas) ;
  * - `brut` POST `{ chemin, texte, empreinte }` → `ResultatEcriture` (409 : la fiche a changé depuis la lecture ; 400 : refusée) ;
@@ -631,6 +632,7 @@ export const ROUTES = {
 	proposer: '/api/proposer',
 	deplacer: '/api/deplacer',
 	fil: '/api/fil',
+	filAnnuler: '/api/fil/:id/annuler',
 	graphe: '/api/memoire/graphe',
 	fiche: '/api/memoire/fiche',
 	brut: '/api/memoire/brut',
@@ -900,7 +902,18 @@ export type ElementIndexeVue = {
  * niveau visé, `proposition` n'est posée que pour une proposition de session.
  */
 export type FilVue = {
-	commits: { hash: string; dateMs: number; message: string; fiches: string[]; session: string | null }[];
+	/** `annulable` : une écriture que `filAnnuler` sait défaire ; `annulation` : le commit qui l'a défaite (à annuler pour la rétablir), null sinon ; `informations` : celles qu'elle a changées, `autres` de plus n'y sont pas. */
+	commits: {
+		hash: string;
+		dateMs: number;
+		message: string;
+		fiches: string[];
+		session: string | null;
+		annulable: boolean;
+		annulation: string | null;
+		informations: { geste: 'ajoutee' | 'modifiee' | 'retiree'; texte: string }[];
+		autres: number;
+	}[];
 	tronque: boolean;
 	aConfirmer: ElementIndexeVue[];
 	montees: { fiche: string; texte: string; niveau: NiveauVue; proposition: { niveau: NiveauVue; regle?: RegleVue; date: string; source: string } | null }[];
@@ -910,6 +923,9 @@ export type FilVue = {
 	 */
 	modifications: { fiche: string; titre: string; cibles: string[]; changements: string[]; date: string; source: string }[];
 };
+
+/** Réponse de `filAnnuler` : le commit qui défait l'écriture (l'annuler à son tour la rétablit) et les fiches touchées. */
+export type ReponseEcritureAnnulee = { commit: string; fiches: string[] };
 
 /** Un résultat de recherche. */
 export type TrouveVue = {

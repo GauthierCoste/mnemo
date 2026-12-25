@@ -3,6 +3,7 @@ import type { Fiche, TypeFiche } from '../../domaine/fiche.ts';
 import { appliquerCibles, avecModificationProposee, lireModificationProposee, nomsDesCibles, TYPES_A_CONFIRMER, validerCibles } from '../../domaine/modification.ts';
 import type { Cibles } from '../../domaine/modification.ts';
 import { CLE_DOSSIER_PROJET, estTypeDeLieu, TYPES_DE_LIEU_EN_CLAIR } from '../../domaine/elements.ts';
+import { archivisteAutonome } from '../../domaine/reglages.ts';
 import { CLE_PORTEE } from '../../domaine/portee.ts';
 import { estDocument } from '../../domaine/regles.ts';
 import type { Dependances } from '../ports.ts';
@@ -57,7 +58,8 @@ const resume = (noms: string[]) => noms.join(', ');
 /**
  * À appeler sous verrou. Même chemin de validation que les autres propositions : source, chemin, fiche existante ; un
  * document ne modifie jamais une consigne ni un profil ; changements de type limités (`motifDeType`). Sur une consigne ou un profil, une modification qui ne vient pas de
- * l'utilisateur (canal de confiance) est posée en proposition, à confirmer ; ailleurs, elle est appliquée. Un commit.
+ * l'utilisateur (canal de confiance) est posée en proposition, à confirmer ; ailleurs, elle est appliquée. Agents autonomes
+ * (`archivisteAutonome`) : une consigne change aussi quand la source déclarée est l'utilisateur. Un commit.
  */
 export async function proposerModification(dep: Dependances, demande: DemandeModification, reglages: ReglagesNiveau = { appliquerDirectement: false }): Promise<Resultat> {
 	const motifSource = motifSourceInvalide(demande.source);
@@ -73,6 +75,7 @@ export async function proposerModification(dep: Dependances, demande: DemandeMod
 
 	const parUtilisateur = demande.source.type === 'utilisateur' && reglages.appliquerDirectement;
 	const protegee = TYPES_A_CONFIRMER.includes(fiche.type);
+	const applique = parUtilisateur || (fiche.type === 'consigne' && demande.source.type === 'utilisateur' && archivisteAutonome(dep.reglages()));
 	if (protegee && estDocument(demande.source.type)) return refuse(`Un document ne modifie pas une fiche de type ${fiche.type} (${chemin}).`);
 	const date = aujourdhui(dep);
 
@@ -100,7 +103,7 @@ export async function proposerModification(dep: Dependances, demande: DemandeMod
 	const motifLien = motifDeLien(fiche, cibles);
 	if (motifLien !== null) return refuse(motifLien);
 
-	if (protegee && !parUtilisateur) {
+	if (protegee && !applique) {
 		// validée comme si elle était appliquée : une proposition que la confirmation refuserait n'arrive pas au fil
 		const { fiche: modifiee, changements } = appliquerCibles(fiche, cibles);
 		if (changements.length === 0) return { statut: 'doublon', fiche: chemin };
@@ -112,7 +115,11 @@ export async function proposerModification(dep: Dependances, demande: DemandeMod
 		const commit = await ecrireEtCommiter(dep, [{ chemin, texte: texteDeFiche(dep, proposee) }], `mnemo: propose fiche ${chemin} (${resume(nomsDesCibles(cibles))})`);
 		return { statut: 'ecrit', fiche: chemin, aConfirmer: true, commit, changements };
 	}
-	return appliquer(dep, fiche, cibles, date, false, parUtilisateur);
+	// une proposition restée en attente écraserait ensuite ce que la personne vient d'écrire
+	const enAttente = nomsDesCibles(lireModificationProposee(fiche.donnees)?.cibles ?? {});
+	const remplaceLaProposition = demande.source.type === 'utilisateur' && nomsDesCibles(cibles).some((nom) => enAttente.includes(nom));
+	const aModifier = remplaceLaProposition ? { ...fiche, donnees: avecModificationProposee(fiche.donnees, undefined) } : fiche;
+	return appliquer(dep, aModifier, cibles, date, false, parUtilisateur);
 }
 
 /** Types qui ont leur propre chemin d'écriture : jamais posés ni retirés par une modification. */
