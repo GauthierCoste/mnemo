@@ -158,16 +158,6 @@ export const sessions: Forme<typeof fr> = {
 		historique: 'often injected',
 	},
 	raisonDepuis: (raison, titre) => `${raison} to ${titre}`,
-	contexteSimple: {
-		remplissage: (pourcent) => `Conversation ${pourcent}% full`,
-		suggestions: 'Suggestions',
-		lue: 'read by the session',
-		annuler: 'Cancel',
-		annulerInjection: (titre) => `Do not inject ${titre}`,
-		ecarterTitre: 'Dismiss from this session',
-		coupure: 'Mnemo no longer injects notes on its own in this session: too many notes were dismissed recently.',
-		sansReprise: (raison) => `Resume and summary are unavailable for now: ${raison}.`,
-	},
 	injecterDans: {
 		bouton: 'Inject into a session',
 		aucune: 'No running session',

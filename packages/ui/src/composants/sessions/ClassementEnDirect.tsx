@@ -20,7 +20,7 @@
  * Un clic sur le titre d'une ligne (toutes les listes) déplie sous elle l'aperçu de la fiche (`ApercuFiche` : type, dossier,
  * synthèse, premières informations, « Ouvrir la fiche » et les gestes de la ligne) ; un seul à la fois, Échap ou un nouveau
  * clic le replie. Déplié, le titre et la raison passent à la ligne au lieu d'être coupés.
- * Au survol d'une ligne : ➤ « Injecter dans la session » (la fiche entière, au prochain message ; allumé jusque-là, un clic
+ * Au survol d'une ligne (toujours affichés selon la version) : ➤ « Injecter dans la session » (la fiche entière, au prochain message ; allumé jusque-là, un clic
  * l'annule) et ✗, un menu : « Pas pour cette session » (rétablie depuis « Écartées ») ou « Ne plus jamais suggérer » (rétablie
  * depuis la fiche, page Mémoire). Une fiche injectée par Mnemo a aussi ✗ : l'écarter compte comme une erreur au suivi.
  * À chaque classement (hook) puis à l'affinage (même entrée, rangs changés), les lignes glissent (FLIP, sauf mouvement réduit),
@@ -44,6 +44,7 @@ import { avisModeles } from '../modeles/avis-modeles.ts';
 import { ModelesSession } from '../modeles/ModelesSession.tsx';
 import { cx } from '../commun/classes.ts';
 import { useToast } from '../Toast.tsx';
+import { useAffichage } from '../../version/version.tsx';
 import { origineDeLaTouche } from '../../raccourcis.ts';
 import { ApercuFiche } from './ApercuFiche.tsx';
 import { BoutonLoupe, RechercheFiche, rechercheActive, type FicheTrouvee } from './RechercheFiche.tsx';
@@ -150,6 +151,8 @@ export function ClassementEnDirect(p: {
 	couleur(chemin: string): string;
 }): ReactNode {
 	const toast = useToast();
+	const { gestesDuContexteVisibles } = useAffichage();
+	const visibles = gestesDuContexteVisibles || undefined;
 	const textes = useTextes();
 	const ts = textes.sessions;
 	const t = ts.classement;
@@ -521,7 +524,7 @@ export function ClassementEnDirect(p: {
 		return forme === 'apercu' ? (
 			contenu
 		) : (
-			<span className={s.gestes} data-force={attend ? 'true' : undefined}>
+			<span className={s.gestes} data-visibles={visibles} data-force={attend ? 'true' : undefined}>
 				{contenu}
 			</span>
 		);
@@ -652,7 +655,7 @@ export function ClassementEnDirect(p: {
 
 	/** ➤ seul : une fiche trouvée déjà écartée s'injecte encore à la main, sans ✗ (elle l'est déjà). */
 	const gestesSansEcart = (c: string, titreFiche: string): ReactNode => (
-		<span className={s.gestes} data-force={aServir.chemins.includes(c) ? 'true' : undefined}>
+		<span className={s.gestes} data-visibles={visibles} data-sans-ecart="" data-force={aServir.chemins.includes(c) ? 'true' : undefined}>
 			{boutonInjecter(c, titreFiche, 'ligne')}
 		</span>
 	);

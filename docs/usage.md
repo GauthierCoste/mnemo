@@ -158,7 +158,8 @@ also has the command « Switch to the simplified version » or « Switch to the 
 |---|---|---|
 | Rail | Sessions, Agents, Memory, Settings | Sessions, Memory, Settings (agents are in Settings) |
 | Memory | Notes, 3D graph with the note tree on its left, Learned | Archivist, Files, 3D graph with its filters, Train |
-| Context panel | injected notes and suggestions | percentages, thresholds, state of the models |
+| Bottom bar | version number | vault, notes, terminals, connection, version number |
+| Context panel | ➤ and ✗ always shown on each note | ➤ and ✗ shown when hovering a note |
 | Settings | colour, language, version, engines; every choice is saved right away | every setting |
 | Writes to memory | without asking (see below) | the setting « Ask before writing » decides |
 

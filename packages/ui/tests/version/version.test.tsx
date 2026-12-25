@@ -277,6 +277,35 @@ describe('injecter une fiche dans une session', () => {
 	});
 });
 
+describe('barre du bas', () => {
+	it.each([
+		['simplifiee', false],
+		['complete', true],
+	] as const)('%s : le numéro de version ; coffre et connexion : %s', async (version, attendu) => {
+		vi.stubEnv('VITE_VERSION_MNEMO', '9.9.9');
+		await ouvrir(version);
+		const barre = await screen.findByRole('contentinfo');
+		await within(barre).findByText('mnemo 9.9.9');
+		expect(within(barre).queryByText(/^coffre/) !== null).toBe(attendu);
+		vi.unstubAllEnvs();
+	});
+});
+
+describe('panneau Contexte', () => {
+	it.each([
+		['simplifiee', true],
+		['complete', false],
+	] as const)('%s : le même panneau ; ➤ et ✗ toujours affichés : %s', async (version, attendu) => {
+		await ouvrir(version);
+		const panneau = await screen.findByRole('complementary', { name: 'Contexte' });
+		const liste = await within(panneau).findByRole('list', { name: 'Injecté dans la session' });
+		expect(within(panneau).getByText('Moteur')).toBeTruthy();
+		const injecter = within(liste).getAllByRole('button', { name: /^Injecter/ });
+		expect(injecter.length).toBeGreaterThan(0);
+		expect(injecter.every((x) => x.parentElement!.hasAttribute('data-visibles'))).toBe(attendu);
+	});
+});
+
 describe('Nouvelle session', () => {
 	it.each([
 		['simplifiee', false],

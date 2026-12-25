@@ -26,7 +26,6 @@ import { NouvelleSession } from './NouvelleSession.tsx';
 import { Separateur } from '../commun/Separateur.tsx';
 import { largeurMaxPanneau, useTailleGardee } from '../commun/taille-gardee.ts';
 import { PanneauContexte } from './PanneauContexte.tsx';
-import { PanneauContexteSimple } from './PanneauContexteSimple.tsx';
 import { PanneauDossier } from './PanneauDossier.tsx';
 import s from './Sessions.module.css';
 import { Terminees } from './Terminees.tsx';
@@ -333,10 +332,7 @@ export function Sessions(p: { visible: boolean; /** Mode démo : rang de la sess
 						surDefaut={largeurContexte.reinitialiser}
 					/>
 				)}
-				{contexteVisible && selection && !affichage.contexteDetaille && (
-					<PanneauContexteSimple largeur={largeurContexte.valeur} session={selection} fiches={fiches} entrees={servis.donnees ?? []} lues={servis.lues ?? []} surOuvrirFiche={nav.ouvrirFiche} />
-				)}
-				{contexteVisible && selection && affichage.contexteDetaille && <PanneauContexte largeur={largeurContexte.valeur} session={selection} nomRacine={nomRacine} maintenant={maintenant} fiches={fiches} entrees={servis.donnees ?? []} lues={servis.lues} injections={servis.injections} surOuvrirFiche={nav.ouvrirFiche} />}
+				{contexteVisible && selection && <PanneauContexte largeur={largeurContexte.valeur} session={selection} nomRacine={nomRacine} maintenant={maintenant} fiches={fiches} entrees={servis.donnees ?? []} lues={servis.lues} injections={servis.injections} surOuvrirFiche={nav.ouvrirFiche} />}
 			</div>
 			<Terminees
 				ouvert={termineesOuvertes}

@@ -14,6 +14,7 @@ import { useEtapeSession, useModeles, useNiveauModelesSession } from '../../clie
 import { useTextes } from '../../langue/langue.tsx';
 import type { Textes } from '../../langue/textes.ts';
 import { useNavigation } from '../../navigation.tsx';
+import { useAffichage } from '../../version/version.tsx';
 import { cx } from '../commun/classes.ts';
 import { useToast } from '../Toast.tsx';
 import { IconeModeles } from './IconeModeles.tsx';
@@ -35,6 +36,7 @@ export function ModelesSession(p: { session: string; niveau: NiveauModeles | nul
 	const changer = useNiveauModelesSession();
 	const toast = useToast();
 	const nav = useNavigation();
+	const entrainable = useAffichage().ongletsMemoire.includes('entrainer');
 	const t = useTextes();
 	const x = t.modeles.session;
 	const noms = t.modeles.niveaux;
@@ -106,7 +108,7 @@ export function ModelesSession(p: { session: string; niveau: NiveauModeles | nul
 			{(fermer) => (
 				<>
 					<div className={s.separateur} role="separator" />
-					{ordreSeul !== null && p.classement?.entrainer === true && (
+					{ordreSeul !== null && p.classement?.entrainer === true && entrainable && (
 						<>
 							<ItemMenu
 								libelle={x.entrainer}

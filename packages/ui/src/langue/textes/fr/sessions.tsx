@@ -175,16 +175,6 @@ export const sessions = {
 	} satisfies Record<RaisonCarte, string>,
 	/** « liée à Avoirs » : la raison et la fiche d'où elle vient. */
 	raisonDepuis: (raison: string, titre: string): string => `${raison} à ${titre}`,
-	contexteSimple: {
-		remplissage: (pourcent: number): string => `Conversation remplie à ${pourcent} %`,
-		suggestions: 'Suggestions',
-		lue: 'lue par la session',
-		annuler: 'Annuler',
-		annulerInjection: (titre: string): string => `Ne plus injecter ${titre}`,
-		ecarterTitre: 'Écarter de cette session',
-		coupure: 'Mnemo n’injecte plus de fiche de lui-même dans cette session : trop de fiches écartées récemment.',
-		sansReprise: (raison: string): string => `Reprise et bilan impossibles pour l’instant : ${raison}.`,
-	},
 	injecterDans: {
 		bouton: 'Injecter dans une session',
 		aucune: 'Aucune session en cours',

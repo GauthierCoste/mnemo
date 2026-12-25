@@ -207,7 +207,7 @@ function Coquille(p: { depart: Depart | undefined; session: string | null }): Re
 				<TiroirArchiviste />
 			</div>
 			<Palette ancre={champPalette} {...(depart?.palette ? { texteInitial: depart.palette } : {})} />
-			{affichage.barreStatut && <BarreStatut sante={sante.donnees} fiches={graphe.donnees?.fiches.length} connexion={etat} />}
+			<BarreStatut versionSeule={!affichage.barreStatut} sante={sante.donnees} fiches={graphe.donnees?.fiches.length} connexion={etat} />
 		</div>
 	);
 }

@@ -38,6 +38,12 @@
 	gap: 4px;
 }
 
+/* le texte d'état se coupe ; sinon il élargit le panneau, qui défile alors en largeur */
+.outils > :last-child {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
 .mu {
 	color: var(--mu);
 }
@@ -355,6 +361,20 @@
 	align-self: center;
 	padding-left: 0;
 	background: none;
+}
+
+/* toujours affichés : dans le flux, sans fond ; une ligne sans ✗ garde sa place, les ➤ restent sur une colonne */
+.gestes[data-visibles] {
+	position: static;
+	align-self: center;
+	padding-left: 0;
+	background: none;
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.gestes[data-visibles][data-sans-ecart] {
+	padding-right: 24px;
 }
 
 .ligne:hover .delta {

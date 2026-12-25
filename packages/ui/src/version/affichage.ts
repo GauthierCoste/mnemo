@@ -10,11 +10,12 @@ export type Affichage = {
 	archiviste: boolean;
 	/** Barre du haut de Sessions ; sinon ses gestes passent dans la barre de titre. */
 	barreDeSessions: boolean;
+	/** Barre du bas complète (coffre, fiches, terminaux, connexion) ; sinon le numéro de version seul. */
 	barreStatut: boolean;
 	quotasEtModeles: boolean;
 	pastilleMemoire: boolean;
-	/** Notes, seuil et état des modèles du panneau Contexte. */
-	contexteDetaille: boolean;
+	/** ➤ et ✗ de chaque fiche du panneau Contexte toujours affichés ; sinon au survol de la ligne. */
+	gestesDuContexteVisibles: boolean;
 	reglagesAvances: boolean;
 	/** Capacités et plugins d'un agent. */
 	equipementAvance: boolean;
@@ -34,7 +35,7 @@ export const AFFICHAGES: Record<VersionAffichee, Affichage> = {
 		barreStatut: true,
 		quotasEtModeles: true,
 		pastilleMemoire: true,
-		contexteDetaille: true,
+		gestesDuContexteVisibles: false,
 		reglagesAvances: true,
 		equipementAvance: true,
 		outilsDuGraphe: true,
@@ -48,7 +49,7 @@ export const AFFICHAGES: Record<VersionAffichee, Affichage> = {
 		barreStatut: false,
 		quotasEtModeles: false,
 		pastilleMemoire: false,
-		contexteDetaille: false,
+		gestesDuContexteVisibles: true,
 		reglagesAvances: false,
 		equipementAvance: false,
 		outilsDuGraphe: false,

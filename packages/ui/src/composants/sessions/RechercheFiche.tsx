@@ -70,13 +70,7 @@ export function BoutonLoupe(p: { ouverte: boolean; texte: string; surClic(): voi
 	);
 }
 
-export function RechercheFiche(p: {
-	texte: string;
-	surTexte(texte: string): void;
-	/** Referme le champ ; absent : il est toujours ouvert, et ne prend pas le focus en paraissant. */
-	surFermer?: () => void;
-	rendreTrouvee(f: FicheTrouvee): ReactNode;
-}): ReactNode {
+export function RechercheFiche(p: { texte: string; surTexte(texte: string): void; surFermer(): void; rendreTrouvee(f: FicheTrouvee): ReactNode }): ReactNode {
 	const t = useTextes().sessions.recherche;
 	const champ = useRef<HTMLInputElement>(null);
 	const id = useId();
@@ -90,10 +84,7 @@ export function RechercheFiche(p: {
 	else if (reponse !== null) precedentes.current = reponse;
 	const fiches = active ? (reponse ?? precedentes.current) : null;
 	const perimees = reponse === null && fiches !== null;
-	const refermable = p.surFermer !== undefined;
-	useEffect(() => {
-		if (refermable) champ.current?.focus();
-	}, [refermable]);
+	useEffect(() => champ.current?.focus(), []);
 	const vider = () => {
 		p.surTexte('');
 		champ.current?.focus();
@@ -131,7 +122,7 @@ export function RechercheFiche(p: {
 								e.preventDefault();
 								e.stopPropagation();
 								if (p.texte !== '') vider();
-								else p.surFermer?.();
+								else p.surFermer();
 							} else if (e.key === 'ArrowDown' && active) {
 								const premier = champ.current?.closest('ol')?.querySelector<HTMLButtonElement>('li[data-trouvee] button');
 								if (premier) {
