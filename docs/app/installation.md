@@ -71,12 +71,16 @@ browser. The steps are listed at the top of the window:
    Choose the folder that holds your projects: the memory goes into its `_mnemo/`. A folder that already has a Mnemo
    memory is reused as is (« Existing memory, reused as is »); choosing the `_mnemo/` folder of a memory means
    its parent; a folder inside a memory is refused.
-4. **Choices**, one checkbox each:
+4. **Version** of the interface: simplified (sessions, agents and memory, with the essential settings) or full (every
+   setting, the Archivist, training), see [Simplified and full versions](../usage.md#simplified-and-full-versions). A new memory preselects the
+   simplified version; an existing one preselects its current version. The choice is passed to `mnemo init --interface` and can
+   be changed later in Settings.
+5. **Choices**, one checkbox each:
    - « Declare Mnemo to Claude Code » (the MCP server, for all your Claude Code sessions): yes by default;
    - « Install the "mnemo" command » (`~/.local/bin/mnemo`): yes (macOS only: not offered on Windows);
    - « Download the local models » (search by meaning, about 1.3 GB): no;
    - « Open Mnemo at login » (at login, in the menu bar or the notification area only): yes.
-5. **Installation**: « Install » runs `mnemo init <folder> --json` with one explicit option per choice (see
+6. **Installation**: « Install » runs `mnemo init <folder> --json` with one explicit option per choice (see
    [the command line of Mnemo](../usage.md#command-line)), and shows each step as it goes (memory, declaration to Claude Code, models,
    command), with one progress bar per model download. A step that fails outside the memory does not stop the others:
    it is marked, and you can redo it later with `mnemo init` in that folder (on macOS). If Claude Code already has a Mnemo
@@ -84,7 +88,7 @@ browser. The steps are listed at the top of the window:
    this app right away (`mnemo declarer --remplacer`, user scope only) and shows the step as done; a declaration of
    another scope stays, and the step stays failed with the commands to run by hand. If the memory itself could not be
    created, « Back to the choices » lets you try again.
-6. **Ready**: « Open Mnemo » writes the configuration of the app, applies the open-at-login choice, starts the
+7. **Ready**: « Open Mnemo » writes the configuration of the app, applies the open-at-login choice, starts the
    service and opens the interface.
 
 Closing the assistant before the end quits the app without writing its configuration (what `init` already did stays).

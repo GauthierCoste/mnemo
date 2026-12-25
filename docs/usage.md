@@ -10,7 +10,8 @@ The interface is in French or English (see [Language](#language)); this page quo
 Node 24 or later is required. The `mnemo` command (see [installation.md](installation.md) to make it available):
 
 - `mnemo init [folder] [--oui] [--json] [--mcp | --sans-mcp] [--codex] [--mistral] [--modeles | --sans-modeles]
-  [--commande | --sans-commande] [--lanceur | --sans-lanceur] [--langue fr|en]`: creates the memory (`_mnemo/`, with `SCHEMA.md`, the note of the `travail`
+  [--commande | --sans-commande] [--lanceur | --sans-lanceur] [--langue fr|en]
+  [--interface simplifiee|complete]`: creates the memory (`_mnemo/`, with `SCHEMA.md`, the note of the `travail`
   profile and a first git commit; no folder is imposed); does nothing if it already exists. In a terminal, on a fresh folder, it guides you step by step:
   folder (`~/…` accepted; absolute path shown and confirmed before creation), declaration to Claude Code, local models
   (no by default), the `mnemo` command and the macOS launcher (yes by default). `--oui` (yes): no question, MCP
@@ -21,7 +22,7 @@ Node 24 or later is required. The `mnemo` command (see [installation.md](install
   Explicit options decide a step without any question, with or without a terminal, and override the defaults:
   `--mcp` / `--sans-mcp` (declare to Claude Code or not; `MNEMO_SANS_MCP=1` wins over `--mcp`), `--modeles` /
   `--sans-modeles` (install the local models or not; `--modeles` also applies to an existing memory), `--commande` /
-  `--sans-commande` (the `mnemo` command in `~/.local/bin`), `--lanceur` / `--sans-lanceur` (the macOS launcher). `--langue fr|en` writes the interface language (`interface.langue`, see [Language](#language)) into the folder's `.mnemo/reglages.json` along with the memory, and leaves the other settings as they are; without it, the language stays `systeme`. Giving
+  `--sans-commande` (the `mnemo` command in `~/.local/bin`), `--lanceur` / `--sans-lanceur` (the macOS launcher). `--langue fr|en` writes the interface language (`interface.langue`, see [Language](#language)) into the folder's `.mnemo/reglages.json` along with the memory, and leaves the other settings as they are; without it, the language stays `systeme`. `--interface simplifiee|complete` writes the version of the interface (`interface.version`) in the same way; without it, a new memory starts in the simplified version and an existing one is left as it is. Giving
   both options of a pair is a usage error (exit code 2). `--codex` also declares the MCP server to Codex and installs
   the Mnemo hooks in `~/.codex/hooks.json` (or `$CODEX_HOME`); without it Codex is never touched, and
   `MNEMO_SANS_MCP=1` skips both (see [installation.md](installation.md#codex)). `--mistral` does the same
@@ -163,7 +164,8 @@ also has the command « Switch to the simplified version » or « Switch to the 
 | Settings | colour, language, version, engines; every choice is saved right away | every setting |
 | Writes to memory | without asking (see below) | the setting « Ask before writing » decides |
 
-A memory created by `mnemo init` from 1.18.0 on starts in the simplified version. A memory created before keeps the full
+A memory created by `mnemo init` from 1.18.0 on starts in the simplified version. The installation assistant of the desktop
+app asks which version to use. A memory created before keeps the full
 version (`a_choisir`): a banner offers the simplified one once, and disappears after either choice. Switching deletes
 nothing: the settings, agents, plugins and capabilities that the simplified version does not show are kept.
 

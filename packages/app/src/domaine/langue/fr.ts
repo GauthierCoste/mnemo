@@ -172,6 +172,7 @@ export const fr = {
 			langue: 'Langue',
 			verifications: 'Vérifications',
 			dossier: 'Dossier',
+			version: 'Version',
 			choix: 'Choix',
 			installation: 'Installation',
 			termine: 'Prêt',
@@ -209,6 +210,21 @@ export const fr = {
 			changer: 'Changer…',
 			titreSelecteur: 'Dossier Mnemo',
 			boutonSelecteur: 'Choisir',
+		},
+		version: {
+			titre: 'Quelle version de l’interface ?',
+			intro: 'Même mémoire et mêmes sessions dans les deux. Le choix se change à tout moment dans les Réglages, sans rien perdre.',
+			existante: 'Mémoire existante : sa version actuelle est présélectionnée.',
+			simplifiee: {
+				titre: 'Version simplifiée',
+				repere: 'Pour commencer',
+				detail: 'Les sessions, les agents et la mémoire, avec les réglages essentiels. Les agents écrivent dans la mémoire sans demander ; Mémoire › Appris montre chaque écriture et permet de l’annuler.',
+			},
+			complete: {
+				titre: 'Version complète',
+				repere: 'Tous les réglages',
+				detail: 'En plus : l’Archiviste, qui range les documents déposés, l’entraînement de la note de confiance, les quotas et l’état des modèles. Le réglage « Demander avant d’écrire » permet de valider les informations sensibles.',
+			},
 		},
 		choix: {
 			titre: 'Que faut-il installer ?',

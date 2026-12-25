@@ -486,3 +486,24 @@ describe('mnemo init --langue', () => {
 		expect(sortie.texte()).toContain('Langue de l’interface : en (interface.langue).');
 	});
 });
+
+describe('mnemo init --interface', () => {
+	const reglages = (racine: string): unknown => JSON.parse(readFileSync(join(racine, '.mnemo', 'reglages.json'), 'utf8'));
+
+	it('options : simplifiee ou complete ; valeur manquante, inconnue ou répétée : erreur d’usage (code 2)', () => {
+		expect(lireOptionsInit(['d', '--interface', 'complete', '--langue', 'en'])).toMatchObject({ dossier: 'd', version: 'complete', langue: 'en' });
+		expect(lireOptionsInit(['d'])).not.toHaveProperty('version');
+		for (const args of [['--interface'], ['--interface', '--json'], ['--interface', 'a_choisir'], ['--interface', 'complete', '--interface', 'simplifiee']]) {
+			expect(() => lireOptionsInit(args)).toThrow(expect.objectContaining({ code: 2, message: expect.stringContaining('--interface') }));
+		}
+	});
+
+	it('écrit interface.version : à la place du défaut d’une mémoire neuve, puis sur une mémoire existante, sans toucher le reste', async () => {
+		const racine = await dossierTemporaire();
+		const init = (version: string) => commandeInit([racine, '--json', '--sans-mcp', '--interface', version], { sortie: capture().flux, plateforme: 'linux', actions: actions() });
+		await init('complete');
+		expect(reglages(racine)).toEqual({ interface: { version: 'complete' }, archiviste: { demander: false } });
+		await init('simplifiee');
+		expect(reglages(racine)).toEqual({ interface: { version: 'simplifiee' }, archiviste: { demander: false } });
+	});
+});

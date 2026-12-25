@@ -141,6 +141,7 @@ class EchecMotive extends Error {
  * `--langue fr|en` : la langue de l'interface (`interface.langue`) écrite dans `.mnemo/reglages.json` avec la mémoire (son
  * échec est celui de l'étape `memoire`) ; les autres réglages restent tels quels. Une mémoire créée dans un
  * dossier sans fiche reçoit aussi ceux de `REGLAGES_NOUVELLE_MEMOIRE` que le fichier n'a pas encore.
+ * `--interface simplifiee|complete` : la version de l'interface (`interface.version`), écrite de même.
  */
 export async function commandeInit(args: string[], o: OptionsInit = {}): Promise<void> {
 	const choix = lireOptionsInit(args);
@@ -213,7 +214,7 @@ export async function commandeInit(args: string[], o: OptionsInit = {}): Promise
 				dependances.index.fermer();
 			}
 			const deDepart = dejaDesFiches ? [] : Object.entries(REGLAGES_NOUVELLE_MEMOIRE).filter(([cle]) => !reglageEcrit(racine, cle));
-			const aEcrire = { ...Object.fromEntries(deDepart), ...(choix.langue === undefined ? {} : { 'interface.langue': choix.langue }) };
+			const aEcrire = { ...Object.fromEntries(deDepart), ...(choix.langue === undefined ? {} : { 'interface.langue': choix.langue }), ...(choix.version === undefined ? {} : { 'interface.version': choix.version }) };
 			if (Object.keys(aEcrire).length > 0) ecrireReglagesInit(racine, aEcrire);
 		} catch (erreur) {
 			// sans mémoire, rien d'autre n'est tenté : l'erreur part sur la sortie d'erreur

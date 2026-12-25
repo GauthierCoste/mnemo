@@ -3,24 +3,26 @@
  * `init` qu'il lance, la lecture de `mnemo verifier-poste --json`, et l'enchaînement des étapes vu par la page (une fonction
  * pure de la suite des événements).
  */
-import type { Langue } from '@mnemo/commun';
+import type { Langue, VersionAuChoix } from '@mnemo/commun';
 import type { LigneInit, PosteVerifie } from '@mnemo/contrat';
 import { appliquerLigne, installationVide, peutTerminer, type EtatInstallation, type ResultatInstallation } from './assistant-lignes.ts';
 import { textesApp } from './langue/textes.ts';
 import type { PlateformeApp } from './plateforme.ts';
 
 /** `langue` : le choix de la langue, premier écran de la page (absent d'un état créé sans langue). */
-export const ETAPES_ASSISTANT = ['langue', 'verifications', 'dossier', 'choix', 'installation', 'termine'] as const;
+export const ETAPES_ASSISTANT = ['langue', 'verifications', 'dossier', 'version', 'choix', 'installation', 'termine'] as const;
 export type EtapeAssistant = (typeof ETAPES_ASSISTANT)[number];
 
 /** Ce que l'assistant demande ; `ouvrirALaSession` ne regarde que l'app (`app.setLoginItemSettings`), pas `init`. */
-export type ChoixInstallation = { mcp: boolean; commande: boolean; modeles: boolean; ouvrirALaSession: boolean };
+export type ChoixInstallation = { mcp: boolean; commande: boolean; modeles: boolean; ouvrirALaSession: boolean; version: VersionAuChoix };
+/** Les choix de l'étape « Choix », une case chacun. */
+export type CaseInstallation = Exclude<keyof ChoixInstallation, 'version'>;
 
 /** Déclarer à Claude Code, installer la commande, ouvrir à l'ouverture de session : oui ; télécharger les modèles : non. */
-export const CHOIX_PAR_DEFAUT: Readonly<ChoixInstallation> = Object.freeze({ mcp: true, commande: true, modeles: false, ouvrirALaSession: true });
+export const CHOIX_PAR_DEFAUT: Readonly<ChoixInstallation> = Object.freeze({ mcp: true, commande: true, modeles: false, ouvrirALaSession: true, version: 'simplifiee' });
 
 /** Choix proposés par la page, dans l'ordre : sous Windows, pas de commande « mnemo » (elle ne s'y installe pas). */
-export function choixProposes(plateforme: PlateformeApp): (keyof ChoixInstallation)[] {
+export function choixProposes(plateforme: PlateformeApp): CaseInstallation[] {
 	return plateforme === 'win32' ? ['mcp', 'modeles', 'ouvrirALaSession'] : ['mcp', 'commande', 'modeles', 'ouvrirALaSession'];
 }
 
@@ -37,8 +39,12 @@ export function choixPourPlateforme(choix: ChoixInstallation, plateforme: Platef
 /** Dossier de la mémoire sous la racine (`DOSSIER_MEMOIRE` du service, dont l'app ne dépend pas). */
 export const DOSSIER_MEMOIRE = '_mnemo';
 
-/** Dossier retenu par le processus principal : `racine` absolue ; `memoireExistante` : `_mnemo/SCHEMA.md` y est déjà. */
-export type DossierChoisi = { racine: string; memoireExistante: boolean };
+/** Dossier retenu par le processus principal : `racine` absolue ; `memoireExistante` : `_mnemo/SCHEMA.md` y est déjà ;
+ * `version` : celle à présélectionner. */
+export type DossierChoisi = { racine: string; memoireExistante: boolean; version: VersionAuChoix };
+
+/** Version présélectionnée : celle écrite dans le dossier, sinon la complète pour une mémoire existante, la simplifiée pour une neuve. */
+export const versionDeDepart = (ecrite: VersionAuChoix | null, memoireExistante: boolean): VersionAuChoix => ecrite ?? (memoireExistante ? 'complete' : 'simplifiee');
 
 /** Node et `main.ts` qui lancent `mnemo`, et le `PATH` à leur donner (celui du terminal : `git`, `claude`). */
 export type ExecutableMnemo = { node: string; main: string; path: string };
@@ -49,7 +55,7 @@ export type ExecutableMnemo = { node: string; main: string; path: string };
  * dossier (`--langue`).
  */
 export function argumentsInit(main: string, racine: string, choix: ChoixInstallation, langue?: Langue): string[] {
-	const args = [main, 'init', racine, '--json', choix.mcp ? '--mcp' : '--sans-mcp', choix.modeles ? '--modeles' : '--sans-modeles', choix.commande ? '--commande' : '--sans-commande', '--sans-lanceur'];
+	const args = [main, 'init', racine, '--json', choix.mcp ? '--mcp' : '--sans-mcp', choix.modeles ? '--modeles' : '--sans-modeles', choix.commande ? '--commande' : '--sans-commande', '--sans-lanceur', '--interface', choix.version];
 	return langue === undefined ? args : [...args, '--langue', langue];
 }
 
@@ -118,7 +124,8 @@ export type EvenementAssistant =
 	| { type: 'provisoire' }
 	| { type: 'dossier'; dossier: DossierChoisi }
 	| { type: 'erreur-dossier'; message: string }
-	| { type: 'choix'; cle: keyof ChoixInstallation; valeur: boolean }
+	| { type: 'version'; version: VersionAuChoix }
+	| { type: 'choix'; cle: CaseInstallation; valeur: boolean }
 	| { type: 'continuer' }
 	| { type: 'retour' }
 	| { type: 'installer' }
@@ -136,6 +143,7 @@ export function peutContinuer(etat: EtatAssistant): boolean {
 	if (etat.etape === 'langue') return true;
 	if (etat.etape === 'verifications') return !etat.verification && etat.poste !== null && posteSuffisant(etat.poste);
 	if (etat.etape === 'dossier') return etat.dossier !== null;
+	if (etat.etape === 'version') return true;
 	return false;
 }
 
@@ -161,18 +169,21 @@ export function evoluer(etat: EtatAssistant, e: EvenementAssistant): EtatAssista
 		case 'provisoire':
 			return { ...etat, verification: false, deplacer: true, poste: null, erreurPoste: null };
 		case 'dossier':
-			return etat.etape === 'dossier' ? { ...etat, dossier: e.dossier, erreurDossier: null } : etat;
+			return etat.etape === 'dossier' ? { ...etat, dossier: e.dossier, erreurDossier: null, choix: { ...etat.choix, version: e.dossier.version } } : etat;
 		case 'erreur-dossier':
 			return etat.etape === 'dossier' ? { ...etat, erreurDossier: e.message } : etat;
+		case 'version':
+			return etat.etape === 'version' ? { ...etat, choix: { ...etat.choix, version: e.version } } : etat;
 		case 'choix':
 			return etat.etape === 'choix' ? { ...etat, choix: choixPourPlateforme({ ...etat.choix, [e.cle]: e.valeur }, etat.plateforme) } : etat;
 		case 'continuer':
 			if (!peutContinuer(etat)) return etat;
-			return { ...etat, etape: etat.etape === 'langue' ? 'verifications' : etat.etape === 'verifications' ? 'dossier' : 'choix' };
+			return { ...etat, etape: ETAPES_ASSISTANT[ETAPES_ASSISTANT.indexOf(etat.etape) + 1]! };
 		case 'retour':
 			if (etat.etape === 'verifications' && etat.langue !== null) return { ...etat, etape: 'langue' };
 			if (etat.etape === 'dossier') return { ...etat, etape: 'verifications' };
-			if (etat.etape === 'choix') return { ...etat, etape: 'dossier' };
+			if (etat.etape === 'version') return { ...etat, etape: 'dossier' };
+			if (etat.etape === 'choix') return { ...etat, etape: 'version' };
 			if (peutReessayer(etat)) return { ...etat, etape: 'choix', installation: null };
 			return etat;
 		case 'installer':

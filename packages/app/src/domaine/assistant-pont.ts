@@ -3,9 +3,9 @@
  * les réponses, et la validation de ce qui vient de la page (jamais cru sur parole : la page ne donne aucun chemin, et ses
  * choix sont relus ici).
  */
-import { estLangue, type Langue } from '@mnemo/commun';
+import { estLangue, estVersionAuChoix, type Langue } from '@mnemo/commun';
 import type { LigneInit, PosteVerifie } from '@mnemo/contrat';
-import type { ChoixInstallation, DossierChoisi } from './assistant.ts';
+import type { CaseInstallation, ChoixInstallation, DossierChoisi } from './assistant.ts';
 import type { ResultatInstallation } from './assistant-lignes.ts';
 import type { PlateformeApp } from './plateforme.ts';
 
@@ -56,15 +56,16 @@ export type ApiAssistant = {
 	terminer(): Promise<ReponseTerminer>;
 };
 
-const CLES_CHOIX = ['mcp', 'commande', 'modeles', 'ouvrirALaSession'] as const;
+const CLES_CHOIX = ['mcp', 'commande', 'modeles', 'ouvrirALaSession'] as const satisfies readonly CaseInstallation[];
 
-/** Choix venus de la page : un objet aux quatre clés booléennes exactement ; sinon null (refusé). */
+/** Choix venus de la page : un objet aux quatre cases booléennes et à la version, exactement ; sinon null (refusé). */
 export function validerChoix(brut: unknown): ChoixInstallation | null {
 	if (typeof brut !== 'object' || brut === null || Array.isArray(brut)) return null;
 	const o = brut as Record<string, unknown>;
 	const cles = Object.keys(o);
-	if (cles.length !== CLES_CHOIX.length || !CLES_CHOIX.every((c) => typeof o[c] === 'boolean')) return null;
-	return { mcp: o['mcp'] as boolean, commande: o['commande'] as boolean, modeles: o['modeles'] as boolean, ouvrirALaSession: o['ouvrirALaSession'] as boolean };
+	const version = o['version'];
+	if (cles.length !== CLES_CHOIX.length + 1 || !CLES_CHOIX.every((c) => typeof o[c] === 'boolean') || !estVersionAuChoix(version)) return null;
+	return { mcp: o['mcp'] as boolean, commande: o['commande'] as boolean, modeles: o['modeles'] as boolean, ouvrirALaSession: o['ouvrirALaSession'] as boolean, version };
 }
 
 /** Liens que la page peut ouvrir (dans le navigateur par défaut) : installer Claude Code, installer git (macOS, Windows). */

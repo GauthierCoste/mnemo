@@ -1,25 +1,25 @@
 import type { LigneInit, PosteVerifie } from '@mnemo/contrat';
 import { describe, expect, it } from 'vitest';
-import { argumentsInit, argumentsVerifierPoste, CHOIX_PAR_DEFAUT, choixPourPlateforme, etatInitial, evoluer, lirePoste, peutContinuer, peutReessayer, posteSuffisant, type EtatAssistant, type EvenementAssistant } from '../../src/domaine/assistant.ts';
+import { argumentsInit, argumentsVerifierPoste, CHOIX_PAR_DEFAUT, choixPourPlateforme, etatInitial, evoluer, lirePoste, peutContinuer, peutReessayer, posteSuffisant, versionDeDepart, type EtatAssistant, type EvenementAssistant } from '../../src/domaine/assistant.ts';
 import { decisionDemarrage, MESSAGE_PROVISOIRE } from '../../src/domaine/assistant-demarrage.ts';
 import { lienAutorise, LIENS_EXTERNES, validerChoix } from '../../src/domaine/assistant-pont.ts';
 import { etapesMontrees } from '../../src/domaine/assistant-lignes.ts';
 import { textesAssistant } from '../../src/domaine/assistant-textes.ts';
 
 const POSTE: PosteVerifie = { git: { ok: true, version: '2.50.1' }, claude: { ok: true, chemin: '/usr/local/bin/claude' }, node: { version: '24.1.0' } };
-const DOSSIER = { racine: '/srv/exemple/Projets', memoireExistante: false };
+const DOSSIER = { racine: '/srv/exemple/Projets', memoireExistante: false, version: 'simplifiee' } as const;
 const suite = (evenements: EvenementAssistant[], depart: EtatAssistant = etatInitial('darwin')) => evenements.reduce(evoluer, depart);
 
 describe('choix et commandes', () => {
 	it('par défaut : Claude Code, commande, ouverture de session oui ; modèles non', () => {
-		expect(CHOIX_PAR_DEFAUT).toEqual({ mcp: true, commande: true, modeles: false, ouvrirALaSession: true });
+		expect(CHOIX_PAR_DEFAUT).toEqual({ mcp: true, commande: true, modeles: false, ouvrirALaSession: true, version: 'simplifiee' });
 		expect(etatInitial('darwin').choix).toEqual(CHOIX_PAR_DEFAUT);
 		expect(etatInitial('darwin').choix).not.toBe(CHOIX_PAR_DEFAUT);
 	});
 
 	it('init : un choix explicite par étape, --json, jamais le lanceur', () => {
-		expect(argumentsInit('/m/main.ts', '/srv/exemple', CHOIX_PAR_DEFAUT)).toEqual(['/m/main.ts', 'init', '/srv/exemple', '--json', '--mcp', '--sans-modeles', '--commande', '--sans-lanceur']);
-		expect(argumentsInit('/m/main.ts', '/srv/exemple', { mcp: false, commande: false, modeles: true, ouvrirALaSession: false })).toEqual(['/m/main.ts', 'init', '/srv/exemple', '--json', '--sans-mcp', '--modeles', '--sans-commande', '--sans-lanceur']);
+		expect(argumentsInit('/m/main.ts', '/srv/exemple', CHOIX_PAR_DEFAUT)).toEqual(['/m/main.ts', 'init', '/srv/exemple', '--json', '--mcp', '--sans-modeles', '--commande', '--sans-lanceur', '--interface', 'simplifiee']);
+		expect(argumentsInit('/m/main.ts', '/srv/exemple', { mcp: false, commande: false, modeles: true, ouvrirALaSession: false, version: 'complete' })).toEqual(['/m/main.ts', 'init', '/srv/exemple', '--json', '--sans-mcp', '--modeles', '--sans-commande', '--sans-lanceur', '--interface', 'complete']);
 		expect(argumentsVerifierPoste('/m/main.ts')).toEqual(['/m/main.ts', 'verifier-poste', '--json']);
 	});
 });
@@ -54,7 +54,7 @@ describe('enchaînement des étapes', () => {
 		expect(peutContinuer(e)).toBe(false);
 		e = suite([{ type: 'continuer' }], e);
 		expect(e.etape).toBe('dossier');
-		e = suite([{ type: 'dossier', dossier: DOSSIER }, { type: 'continuer' }, { type: 'choix', cle: 'modeles', valeur: true }, { type: 'installer' }], e);
+		e = suite([{ type: 'dossier', dossier: DOSSIER }, { type: 'continuer' }, { type: 'continuer' }, { type: 'choix', cle: 'modeles', valeur: true }, { type: 'installer' }], e);
 		expect(e.etape).toBe('installation');
 		expect(e.choix.modeles).toBe(true);
 		expect(e.installation?.enCours).toBe(true);
@@ -68,6 +68,19 @@ describe('enchaînement des étapes', () => {
 		expect(e.installation?.enCours).toBe(false);
 	});
 
+	it('version : celle du dossier présélectionnée, changée à son étape seulement, gardée au retour', () => {
+		expect(versionDeDepart(null, false)).toBe('simplifiee');
+		expect(versionDeDepart(null, true)).toBe('complete');
+		expect(versionDeDepart('simplifiee', true)).toBe('simplifiee');
+		const dossier = suite([{ type: 'poste', poste: POSTE }, { type: 'continuer' }, { type: 'dossier', dossier: { ...DOSSIER, memoireExistante: true, version: 'complete' } }]);
+		expect(evoluer(dossier, { type: 'version', version: 'simplifiee' })).toBe(dossier);
+		const version = evoluer(dossier, { type: 'continuer' });
+		expect(version).toMatchObject({ etape: 'version', choix: { version: 'complete' } });
+		const choisie = suite([{ type: 'version', version: 'simplifiee' }, { type: 'continuer' }], version);
+		expect(choisie).toMatchObject({ etape: 'choix', choix: { version: 'simplifiee' } });
+		expect(evoluer(choisie, { type: 'retour' })).toMatchObject({ etape: 'version', choix: { version: 'simplifiee' } });
+	});
+
 	it('poste incomplet ou vérification en échec : on reste aux vérifications', () => {
 		const e = suite([{ type: 'poste', poste: { ...POSTE, claude: { ok: false, motif: 'absent' } } }, { type: 'continuer' }]);
 		expect(e.etape).toBe('verifications');
@@ -76,9 +89,9 @@ describe('enchaînement des étapes', () => {
 	});
 
 	it('retour : du dossier aux vérifications, des choix au dossier (le dossier gardé)', () => {
-		const choix = suite([{ type: 'poste', poste: POSTE }, { type: 'continuer' }, { type: 'dossier', dossier: DOSSIER }, { type: 'continuer' }]);
+		const choix = suite([{ type: 'poste', poste: POSTE }, { type: 'continuer' }, { type: 'dossier', dossier: DOSSIER }, { type: 'continuer' }, { type: 'continuer' }]);
 		expect(choix.etape).toBe('choix');
-		const dossier = evoluer(choix, { type: 'retour' });
+		const dossier = suite([{ type: 'retour' }, { type: 'retour' }], choix);
 		expect(dossier).toMatchObject({ etape: 'dossier', dossier: DOSSIER });
 		expect(evoluer(dossier, { type: 'retour' }).etape).toBe('verifications');
 	});
@@ -91,7 +104,7 @@ describe('enchaînement des étapes', () => {
 	});
 
 	it('installation sans mémoire (arrêt, erreur d’usage) : on reste, l’erreur dite, retour aux choix possible', () => {
-		const installation = suite([{ type: 'poste', poste: POSTE }, { type: 'continuer' }, { type: 'dossier', dossier: DOSSIER }, { type: 'continuer' }, { type: 'installer' }]);
+		const installation = suite([{ type: 'poste', poste: POSTE }, { type: 'continuer' }, { type: 'dossier', dossier: DOSSIER }, { type: 'continuer' }, { type: 'continuer' }, { type: 'installer' }]);
 		expect(peutReessayer(installation)).toBe(false);
 		const arretee = evoluer(installation, { type: 'fin-installation', resultat: { fin: null, erreur: 'L’installation a échoué : code de sortie 2.' } });
 		expect(arretee.etape).toBe('installation');
@@ -109,7 +122,7 @@ describe('sous Windows', () => {
 		expect(depart.choix).toEqual({ ...CHOIX_PAR_DEFAUT, commande: false });
 		expect(textesAssistant('win32').cases.map((c) => c.cle)).toEqual(['mcp', 'modeles', 'ouvrirALaSession']);
 		expect(textesAssistant('darwin').cases.map((c) => c.cle)).toEqual(['mcp', 'commande', 'modeles', 'ouvrirALaSession']);
-		const choisi = suite([{ type: 'poste', poste: POSTE }, { type: 'continuer' }, { type: 'dossier', dossier: DOSSIER }, { type: 'continuer' }, { type: 'choix', cle: 'commande', valeur: true }], depart);
+		const choisi = suite([{ type: 'poste', poste: POSTE }, { type: 'continuer' }, { type: 'dossier', dossier: DOSSIER }, { type: 'continuer' }, { type: 'continuer' }, { type: 'choix', cle: 'commande', valeur: true }], depart);
 		expect(choisi.choix.commande).toBe(false);
 		expect(choixPourPlateforme(CHOIX_PAR_DEFAUT, 'win32').commande).toBe(false);
 		expect(choixPourPlateforme(CHOIX_PAR_DEFAUT, 'darwin')).toBe(CHOIX_PAR_DEFAUT);
@@ -139,7 +152,7 @@ describe('sous Windows', () => {
 describe('pont : ce qui vient de la page', () => {
 	it('choix : exactement quatre booléens', () => {
 		expect(validerChoix({ ...CHOIX_PAR_DEFAUT })).toEqual(CHOIX_PAR_DEFAUT);
-		for (const brut of [null, [], 'oui', { ...CHOIX_PAR_DEFAUT, mcp: 'true' }, { mcp: true, commande: true, modeles: false }, { ...CHOIX_PAR_DEFAUT, dossier: '/etc' }]) {
+		for (const brut of [null, [], 'oui', { ...CHOIX_PAR_DEFAUT, mcp: 'true' }, { ...CHOIX_PAR_DEFAUT, version: 'a_choisir' }, { mcp: true, commande: true, modeles: false }, { ...CHOIX_PAR_DEFAUT, dossier: '/etc' }]) {
 			expect(validerChoix(brut), JSON.stringify(brut)).toBeNull();
 		}
 	});

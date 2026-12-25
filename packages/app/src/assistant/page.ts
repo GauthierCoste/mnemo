@@ -5,7 +5,7 @@
  * principal) ; la page bascule aussitôt, sans rechargement, et le processus principal la retient.
  */
 import './assistant.css';
-import { LANGUES, type Langue } from '@mnemo/commun';
+import { LANGUES, VERSIONS_AU_CHOIX, type Langue } from '@mnemo/commun';
 import type { PosteVerifie } from '@mnemo/contrat';
 import { ETAPES_ASSISTANT, etatInitial, evoluer, peutContinuer, peutReessayer, type EtapeAssistant, type EtatAssistant, type EvenementAssistant } from '../domaine/assistant.ts';
 import { fractionPiece, type EtapeSuivie, type EtatInstallation, type PieceSuivie } from '../domaine/assistant-lignes.ts';
@@ -219,6 +219,35 @@ function vueDossier(): Enfant[] {
 	];
 }
 
+function vueVersion(): Enfant[] {
+	const a = t().assistant;
+	const v = a.version;
+	return [
+		el('h1', {}, v.titre),
+		el('p', { class: 'intro' }, v.intro),
+		etat.dossier?.memoireExistante === true && el('p', { class: 'intro' }, v.existante),
+		el(
+			'div',
+			{ class: 'choix', role: 'radiogroup', 'aria-label': v.titre },
+			...VERSIONS_AU_CHOIX.map((version) => {
+				const id = `version-${version}`;
+				const { titre, repere, detail } = v[version];
+				const r = el('input', { type: 'radio', name: 'version', id, value: version, checked: etat.choix.version === version, 'data-cle': id }) as HTMLInputElement;
+				r.addEventListener('change', () => {
+					if (r.checked) envoyer({ type: 'version', version });
+				});
+				return el('label', { class: 'case', for: id }, r, el('span', { class: 'texte' }, el('span', { class: 'titre-case' }, titre, ' ', el('span', { class: 'pastille' }, repere)), el('span', { class: 'detail' }, detail)));
+			}),
+		),
+		el(
+			'div',
+			{ class: 'actions' },
+			bouton(a.actions.retour, () => envoyer({ type: 'retour' }), { cle: 'retour' }),
+			bouton(a.actions.continuer, () => envoyer({ type: 'continuer' }), { primaire: true, desactive: !peutContinuer(etat), cle: 'continuer' }),
+		),
+	];
+}
+
 function vueChoix(): Enfant[] {
 	const a = t().assistant;
 	return [
@@ -304,7 +333,7 @@ function vueDeplacer(): Enfant[] {
 	return [el('h1', {}, d.titre), el('p', { class: 'intro' }, d.message)];
 }
 
-const VUES: Record<EtapeAssistant, () => Enfant[]> = { langue: vueLangue, verifications: vueVerifications, dossier: vueDossier, choix: vueChoix, installation: vueInstallation, termine: vueTermine };
+const VUES: Record<EtapeAssistant, () => Enfant[]> = { langue: vueLangue, verifications: vueVerifications, dossier: vueDossier, version: vueVersion, choix: vueChoix, installation: vueInstallation, termine: vueTermine };
 
 /** Langue du document, titre de la fenêtre et nom du fil : ceux de la langue choisie. */
 function poserLangue(): void {

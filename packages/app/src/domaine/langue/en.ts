@@ -175,6 +175,7 @@ export const en: Forme<typeof fr> = {
 			langue: 'Language',
 			verifications: 'Checks',
 			dossier: 'Folder',
+			version: 'Version',
 			choix: 'Choices',
 			installation: 'Installation',
 			termine: 'Ready',
@@ -210,6 +211,21 @@ export const en: Forme<typeof fr> = {
 			changer: 'Change…',
 			titreSelecteur: 'Mnemo folder',
 			boutonSelecteur: 'Choose',
+		},
+		version: {
+			titre: 'Which version of the interface?',
+			intro: 'Same memory and same sessions in both. The choice can be changed at any time in Settings, and nothing is lost.',
+			existante: 'Existing memory: its current version is preselected.',
+			simplifiee: {
+				titre: 'Simplified version',
+				repere: 'To get started',
+				detail: 'Sessions, agents and memory, with the essential settings. Agents write to the memory without asking; Memory › Learned shows every write and can undo it.',
+			},
+			complete: {
+				titre: 'Full version',
+				repere: 'Every setting',
+				detail: 'Also includes the Archivist, which files the documents dropped in, the training of the confidence score, the quotas and the state of the models. The « Ask before writing » setting lets sensitive facts wait for approval.',
+			},
 		},
 		choix: {
 			titre: 'What should be installed?',

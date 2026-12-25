@@ -7,11 +7,11 @@
  */
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { avecVariable, type Langue } from '@mnemo/commun';
+import { avecVariable, estVersionAuChoix, type Langue, type VersionAuChoix } from '@mnemo/commun';
 import type { EtapeInit, EvenementInit, FinInit, LigneInit } from '@mnemo/contrat';
-import { argumentsInit, argumentsVerifierPoste, choixPourPlateforme, DOSSIER_MEMOIRE, lirePoste, type ChoixInstallation, type DossierChoisi, type ExecutableMnemo } from '../domaine/assistant.ts';
+import { argumentsInit, argumentsVerifierPoste, choixPourPlateforme, DOSSIER_MEMOIRE, lirePoste, versionDeDepart, type ChoixInstallation, type DossierChoisi, type ExecutableMnemo } from '../domaine/assistant.ts';
 import { appliquerLigne, decoupeurLignes, installationVide, lireLigneInit, peutTerminer, type EtatInstallation, type ResultatInstallation } from '../domaine/assistant-lignes.ts';
 import { validerChoix, type ReponseDossier, type ReponsePoste, type ReponseTerminer } from '../domaine/assistant-pont.ts';
 import { estCheminAbsolu, type Configuration, type Lancement } from '../domaine/configuration.ts';
@@ -60,6 +60,17 @@ export async function decisionAuLancement(home: string, paquet: Lancement | unde
 	return decisionDemarrage(lue, lue.ok && memoirePresente(lue.configuration.racine), paquet === undefined ? null : { ...paquet, path: lu }, provisoire);
 }
 
+/** `interface.version` de `.mnemo/reglages.json` si une version y est choisie ; fichier absent ou illisible : null. */
+async function versionEcrite(racine: string): Promise<VersionAuChoix | null> {
+	try {
+		const reglages = JSON.parse(await readFile(join(racine, '.mnemo', 'reglages.json'), 'utf8')) as { interface?: { version?: unknown } } | null;
+		const version = reglages?.interface?.version;
+		return estVersionAuChoix(version) ? version : null;
+	} catch {
+		return null;
+	}
+}
+
 const dernieresLignes = (texte: string): string => texte.trimEnd().split('\n').slice(-LIGNES_ERREUR).join('\n');
 
 /**
@@ -77,7 +88,8 @@ export async function examinerDossier(chemin: unknown, t: TextesApp = TEXTES_FR)
 	}
 	if (basename(racine) === DOSSIER_MEMOIRE && existsSync(join(racine, 'SCHEMA.md'))) racine = dirname(racine);
 	if (racine.split(sep).includes(DOSSIER_MEMOIRE)) return { ok: false, erreur: e.dansMemoire(DOSSIER_MEMOIRE) };
-	return { ok: true, dossier: { racine, memoireExistante: memoirePresente(racine) } };
+	const memoireExistante = memoirePresente(racine);
+	return { ok: true, dossier: { racine, memoireExistante, version: versionDeDepart(await versionEcrite(racine), memoireExistante) } };
 }
 
 /**

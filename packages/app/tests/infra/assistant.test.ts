@@ -115,11 +115,17 @@ describe('vérification du poste', () => {
 describe('dossier choisi', () => {
 	it('absolu et existant ; le dossier _mnemo d’une mémoire désigne sa racine', async () => {
 		const racine = temporaire();
-		expect(await examinerDossier(racine)).toEqual({ ok: true, dossier: { racine, memoireExistante: false } });
+		expect(await examinerDossier(racine)).toEqual({ ok: true, dossier: { racine, memoireExistante: false, version: 'simplifiee' } });
 		mkdirSync(join(racine, '_mnemo'));
 		writeFileSync(join(racine, '_mnemo', 'SCHEMA.md'), '#');
-		expect(await examinerDossier(join(racine, '_mnemo'))).toEqual({ ok: true, dossier: { racine, memoireExistante: true } });
-		expect(await examinerDossier(`${racine}/./`)).toEqual({ ok: true, dossier: { racine, memoireExistante: true } });
+		expect(await examinerDossier(join(racine, '_mnemo'))).toEqual({ ok: true, dossier: { racine, memoireExistante: true, version: 'complete' } });
+		expect(await examinerDossier(`${racine}/./`)).toEqual({ ok: true, dossier: { racine, memoireExistante: true, version: 'complete' } });
+		// la version écrite dans le dossier est présélectionnée ; « à choisir » ou un fichier illisible : la complète
+		mkdirSync(join(racine, '.mnemo'));
+		for (const [contenu, version] of [['{"interface":{"version":"simplifiee"}}', 'simplifiee'], ['{"interface":{"version":"a_choisir"}}', 'complete'], ['{', 'complete'], ['null', 'complete']]) {
+			writeFileSync(join(racine, '.mnemo', 'reglages.json'), contenu!);
+			expect(await examinerDossier(racine), contenu).toMatchObject({ ok: true, dossier: { version } });
+		}
 	});
 
 	it('refusé : relatif, vide, autre chose qu’un texte, absent, fichier', async () => {
@@ -144,14 +150,14 @@ describe('contrôleur de l’assistant', () => {
 		const e = essai({ port: 4747 });
 		expect(await e.d.choisirDossierNatif()).toBe(e.projets);
 		const c = controleurAssistant(e.d);
-		expect(await c.choisirDossier()).toEqual({ ok: true, dossier: { racine: e.projets, memoireExistante: false } });
+		expect(await c.choisirDossier()).toEqual({ ok: true, dossier: { racine: e.projets, memoireExistante: false, version: 'simplifiee' } });
 		const resultat = await c.installer({ ...CHOIX_PAR_DEFAUT, modeles: true });
 		expect(resultat).toEqual({ fin: { fin: true, racine: e.projets, ok: false }, erreur: null });
 		expect(e.lignes.map((l) => ('fin' in l ? 'fin' : `${l.etape}:${l.etat}`))).toEqual(['memoire:debut', 'memoire:fait', 'modeles:progression', 'mcp:echec', 'fin']);
 		const lance = JSON.parse((e.lignes[0] as { message: string }).message) as { options: string[]; path: string; cwd: string };
 		// sous Windows, jamais de commande « mnemo » (test suivant)
 		const commande = process.platform === 'win32' ? '--sans-commande' : '--commande';
-		expect(lance).toEqual({ options: ['--json', '--mcp', '--modeles', commande, '--sans-lanceur'], path: e.executable.path, cwd: e.projets });
+		expect(lance).toEqual({ options: ['--json', '--mcp', '--modeles', commande, '--sans-lanceur', '--interface', 'simplifiee'], path: e.executable.path, cwd: e.projets });
 
 		expect(await c.terminer()).toEqual({ ok: true });
 		const configuration = { racine: e.projets, node: e.executable.node, main: e.executable.main, path: e.executable.path, port: 4747 };
@@ -173,7 +179,7 @@ describe('contrôleur de l’assistant', () => {
 		await c.choisirDossier();
 		await c.installer(CHOIX_PAR_DEFAUT);
 		const lance = JSON.parse((e.lignes[0] as { message: string }).message) as { options: string[] };
-		expect(lance.options).toEqual(['--json', '--mcp', '--sans-modeles', '--sans-commande', '--sans-lanceur']);
+		expect(lance.options).toEqual(['--json', '--mcp', '--sans-modeles', '--sans-commande', '--sans-lanceur', '--interface', 'simplifiee']);
 	});
 
 	it('entrées refusées : choix invalides, aucun dossier, aucun Mnemo ; terminer avant la fin', async () => {

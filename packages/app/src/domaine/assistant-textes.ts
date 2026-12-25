@@ -4,7 +4,7 @@
  * de notification), les choix proposés et les renvois à la commande « mnemo » (sous Windows, ni l'une ni les autres).
  * Dans la langue de `t` (par défaut le français).
  */
-import { choixProposes, type ChoixInstallation } from './assistant.ts';
+import { choixProposes, type CaseInstallation } from './assistant.ts';
 import { LIENS_EXTERNES } from './assistant-pont.ts';
 import { TEXTES_FR, type TextesApp } from './langue/textes.ts';
 import type { PlateformeApp } from './plateforme.ts';
@@ -16,14 +16,14 @@ export type AideGit = { commande: string | null; libelleLien: string; lien: stri
  * `relance` : après une étape en échec, comment la refaire plus tard (sous Windows, rien : la commande « mnemo » n'y est
  * pas installée, aucun renvoi vers elle).
  */
-export type TextesAssistant = { intro: string; aideGit: AideGit; cases: { cle: keyof ChoixInstallation; titre: string; detail: string }[]; relance: string | null };
+export type TextesAssistant = { intro: string; aideGit: AideGit; cases: { cle: CaseInstallation; titre: string; detail: string }[]; relance: string | null };
 
 export function textesAssistant(plateforme: PlateformeApp, t: TextesApp = TEXTES_FR): TextesAssistant {
 	const windows = plateforme === 'win32';
 	const a = t.assistant;
 	const c = a.choix;
 	const ordinateur = windows ? a.verifications.ordinateur : a.verifications.mac;
-	const cases: Record<keyof ChoixInstallation, { titre: string; detail: string }> = {
+	const cases: Record<CaseInstallation, { titre: string; detail: string }> = {
 		mcp: { titre: c.mcp.titre, detail: c.mcp.detail },
 		commande: { titre: c.commande.titre, detail: c.commande.detail },
 		modeles: { titre: c.modeles.titre, detail: windows ? c.modeles.detailWindows(ordinateur, c.tailleModeles) : c.modeles.detail(ordinateur, c.tailleModeles) },
