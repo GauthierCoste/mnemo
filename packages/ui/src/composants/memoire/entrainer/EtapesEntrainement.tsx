@@ -37,7 +37,11 @@ export function EtapesEntrainement(p: { vue: VueEntrainement; idTache: string | 
 	const [acceptes, setAcceptes] = useState<number | null>(null);
 	// le seuil réglé ; choisi ici, il est montré tout de suite, puis écrit dans les réglages (une vue plus récente le remplace)
 	const [seuil, setSeuil] = useState(b.seuilSures);
-	useEffect(() => setSeuil(b.seuilSures), [b.seuilSures]);
+	const [seuilRegle, setSeuilRegle] = useState(b.seuilSures);
+	if (seuilRegle !== b.seuilSures) {
+		setSeuilRegle(b.seuilSures);
+		setSeuil(b.seuilSures);
+	}
 	const sures = nombreDeSures(b.suretes, seuil);
 	// « 90 % » ; vide pour le seuil 0 (tout)
 	const seuilEnClair = (v: number) => (v === 0 ? '' : te.pourcent(v));

@@ -284,6 +284,26 @@ describe('Mémoire › Entraîner', () => {
 		expect((await within(carte).findByRole('status')).textContent).toContain('3 messages validés');
 	});
 
+	it('« Accepter les sûres » : un seuil choisi dès l’affichage de la page est gardé', async () => {
+		let choisi = false;
+		const observateur = new MutationObserver(() => {
+			const seuil = document.querySelector<HTMLSelectElement>('select[aria-label="Seuil de confiance"]');
+			if (seuil === null || choisi) return;
+			choisi = true;
+			seuil.value = '0.5';
+			seuil.dispatchEvent(new Event('change', { bubbles: true }));
+		});
+		observateur.observe(document.body, { childList: true, subtree: true });
+		monter(vue({ banc: { messages: 4, aJuger: 4, aRelire: 3, suretes: [0.95, 0.6, 0.3], seuilSures: 0.85 } }), {
+			[`PUT ${ROUTES.reglages}`]: { champs: [], avertissements: [], enAttente: [] },
+		});
+		const carte = await etape(/Juger/);
+		await waitFor(() => expect(choisi).toBe(true));
+		observateur.disconnect();
+		await act(async () => {});
+		expect(within(carte).getByRole('button', { name: 'Accepter les sûres (2)' })).toBeTruthy();
+	});
+
 	it('« Accepter les sûres » : aucun message au seuil, grisé avec sa raison', async () => {
 		monter(vue({ banc: { messages: 4, aJuger: 4, aRelire: 2, suretes: [0.6] } }));
 		const carte = await etape(/Juger/);
