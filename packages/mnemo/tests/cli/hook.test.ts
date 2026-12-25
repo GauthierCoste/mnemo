@@ -33,8 +33,6 @@ import { git } from '../aides/git.ts';
 const MAIN = join(import.meta.dirname, '../../src/adaptateurs/cli/main.ts');
 const ID = '11111111-2222-4333-8444-555555555555';
 const LIMITE_MS = process.env.CI ? 2000 : 1000;
-// passé son échéance, le hook ne rend rien : une machine partagée de la CI trop lente à démarrer Node l'atteint parfois
-const SELON_ECHEANCE = { retry: process.env.CI ? 2 : 0 };
 const AUTRE = '99999999-2222-4333-8444-555555555555';
 
 const entete = (type: string, extra = '') => `---\nid: 01ABC\ntype: ${type}\n${extra}updated: 2026-11-01\n---\n`;
@@ -148,7 +146,7 @@ async function fauxService(racine: string, repondre: ((req: IncomingMessage, cor
 	return { requetes };
 }
 
-describe('mnemo hook (bout en bout, sans service)', SELON_ECHEANCE, () => {
+describe('mnemo hook (bout en bout, sans service)', () => {
 	it('message : sortie JSON exacte, code 0, état et journal mis à jour', async () => {
 		const racine = await dossierMnemo();
 		const r = await hook(racine, 'message', entreeMessage(racine), { MNEMO_RACINE: racine });
@@ -457,7 +455,7 @@ describe('mnemo hook : identité de session et /clear', () => {
 	});
 });
 
-describe('mnemo hook (avec le service)', SELON_ECHEANCE, () => {
+describe('mnemo hook (avec le service)', () => {
 	it('service muet et etat.sqlite verrouillé : réponse locale sous la limite, code 0', async () => {
 		const racine = await dossierMnemo();
 		await fauxService(racine, null);

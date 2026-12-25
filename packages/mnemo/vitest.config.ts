@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import { MAX_WORKERS } from '../../outils-tests/workers.ts';
 import { AUCUNE_CONFIG_GIT } from '../../outils-tests/config-git.ts';
-import { TOLERANCE } from './tests/aides/charge.ts';
+import { REPRISES, TOLERANCE } from './tests/aides/charge.ts';
 
 export default defineConfig({
 	// MNEMO_SANS_MCP : `mnemo init` lancé par les tests ne doit jamais appeler le vrai `claude` (il modifierait ~/.claude.json).
@@ -23,6 +23,7 @@ export default defineConfig({
 		include: ['tests/**/*.test.ts'],
 		setupFiles: ['../../outils-tests/garde.ts'],
 		testTimeout: 5000 * TOLERANCE,
+		retry: REPRISES,
 		env: {
 			MNEMO_SANS_MCP: '1',
 			MNEMO_SANS_NAVIGATEUR: '1',

@@ -4,6 +4,8 @@
 name: verifier
 on:
   push:
+    # pas les étiquettes : leur commit part avec main (`pnpm publier`), déjà vérifié ici, et release.yml reteste
+    branches: ['**']
     paths-ignore: ['**.md', 'docs/**']
   pull_request:
     paths-ignore: ['**.md', 'docs/**']

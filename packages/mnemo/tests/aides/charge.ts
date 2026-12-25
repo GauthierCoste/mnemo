@@ -4,6 +4,12 @@
  */
 export const TOLERANCE = process.env.CI || process.env.MNEMO_TESTS_LENTS === '1' ? 3 : 1;
 
+/**
+ * Nouvelles tentatives d'un test en échec, sur les machines partagées de GitHub seulement : leur lenteur passagère dépasse
+ * les échéances des vrais processus lancés par les tests. `CI=1` en local (`pnpm publier`) : aucune.
+ */
+export const REPRISES = process.env.GITHUB_ACTIONS === 'true' ? 3 : 0;
+
 /** Borne de durée (ms) multipliée par la tolérance. */
 export const borne = (ms: number): number => ms * TOLERANCE;
 
