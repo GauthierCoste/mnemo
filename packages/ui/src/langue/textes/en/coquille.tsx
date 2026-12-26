@@ -24,7 +24,7 @@ export const coquille: Forme<typeof fr> = {
 		echec: (motif) => `Version not saved: ${motif}`,
 		complete: 'Full version',
 		completeAide: 'Turn off for the simplified version: sessions, agents and memory. In it, agents write without asking.',
-		simplifieeAide: 'Adds the Archivist, training, quotas and every setting.',
+		simplifieeAide: 'Adds the Archivist, training and every setting.',
 		passerSimplifiee: 'Switch to the simplified version',
 		passerComplete: 'Switch to the full version',
 	},

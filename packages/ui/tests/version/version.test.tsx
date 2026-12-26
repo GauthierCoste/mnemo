@@ -72,6 +72,11 @@ describe('versions de l’interface', () => {
 		expect(screen.queryByRole('button', { name: 'Archiviste' })).toBeNull();
 	});
 
+	it.each(['simplifiee', 'complete'] as const)('%s : les quotas des abonnements sont dans la barre de titre', async (version) => {
+		await ouvrir(version);
+		expect(await within(screen.getByRole('banner')).findByRole('button', { name: /^Quotas des abonnements/ })).toBeTruthy();
+	});
+
 	it('simplifiée : ⌥A n’ouvre pas le tiroir', async () => {
 		await ouvrir('simplifiee');
 		await act(async () => void fireEvent.keyDown(document.body, { code: 'KeyA', key: 'å', altKey: true }));

@@ -158,6 +158,7 @@ also has the command « Switch to the simplified version » or « Switch to the 
 | | Simplified (`simplifiee`) | Full (`complete`) |
 |---|---|---|
 | Rail | Sessions, Agents, Memory, Settings | Sessions, Memory, Settings (agents are in Settings) |
+| Title bar | search, quotas, « + Session » | search, quotas, Local models, Archivist |
 | Memory | Notes, 3D graph with the note tree on its left, Learned | Archivist, Files, 3D graph with its filters, Train |
 | Bottom bar | version number | vault, notes, terminals, connection, version number |
 | Context panel | ➤ and ✗ always shown on each note | ➤ and ✗ shown when hovering a note |

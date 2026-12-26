@@ -23,7 +23,7 @@ export const coquille = {
 		echec: (motif: string): string => `Version non enregistrée : ${motif}`,
 		complete: 'Version complète',
 		completeAide: 'Éteindre pour la version simplifiée : sessions, agents et mémoire. Les agents y écrivent sans demander.',
-		simplifieeAide: 'Ajoute l’Archiviste, l’entraînement, les quotas et tous les réglages.',
+		simplifieeAide: 'Ajoute l’Archiviste, l’entraînement et tous les réglages.',
 		passerSimplifiee: 'Passer à la version simplifiée',
 		passerComplete: 'Passer à la version complète',
 	},

@@ -11,7 +11,7 @@ never replaced without your OK, and a setting makes every sensitive write wait f
 ## What it does
 
 - **Two versions of the interface.** A new memory starts with the simplified one: sessions, agents, memory. The full one
-  adds the Archivist, training, quotas and every setting; a switch in Settings goes back and forth.
+  adds the Archivist, training and every setting; a switch in Settings goes back and forth.
 - **Sessions side by side.** Each session is a real `claude`, `codex` or `vibe` in a terminal, started in a project
   folder. A grid groups them by project with their state (working, waiting for you, paused, to review); zoom one with
   ⌥1 to ⌥9.

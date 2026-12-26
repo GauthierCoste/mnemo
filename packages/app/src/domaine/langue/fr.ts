@@ -223,7 +223,7 @@ export const fr = {
 			complete: {
 				titre: 'Version complète',
 				repere: 'Tous les réglages',
-				detail: 'En plus : l’Archiviste, qui range les documents déposés, l’entraînement de la note de confiance, les quotas et l’état des modèles. Le réglage « Demander avant d’écrire » permet de valider les informations sensibles.',
+				detail: 'En plus : l’Archiviste, qui range les documents déposés, l’entraînement de la note de confiance et l’état des modèles. Le réglage « Demander avant d’écrire » permet de valider les informations sensibles.',
 			},
 		},
 		choix: {

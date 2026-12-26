@@ -34,6 +34,17 @@
 	opacity: 1;
 }
 
+.texte {
+	background: none;
+	border-color: transparent;
+	color: var(--ac);
+}
+
+.texte:hover:not([aria-disabled='true']) {
+	background: var(--s3);
+	border-color: transparent;
+}
+
 .petit {
 	padding: 3px 9px;
 	font-size: 12px;

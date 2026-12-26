@@ -12,7 +12,8 @@ export type Affichage = {
 	barreDeSessions: boolean;
 	/** Barre du bas complète (coffre, fiches, terminaux, connexion) ; sinon le numéro de version seul. */
 	barreStatut: boolean;
-	quotasEtModeles: boolean;
+	/** Bouton des modèles locaux dans la barre de titre. */
+	boutonModeles: boolean;
 	pastilleMemoire: boolean;
 	/** ➤ et ✗ de chaque fiche du panneau Contexte toujours affichés ; sinon au survol de la ligne. */
 	gestesDuContexteVisibles: boolean;
@@ -33,7 +34,7 @@ export const AFFICHAGES: Record<VersionAffichee, Affichage> = {
 		archiviste: true,
 		barreDeSessions: true,
 		barreStatut: true,
-		quotasEtModeles: true,
+		boutonModeles: true,
 		pastilleMemoire: true,
 		gestesDuContexteVisibles: false,
 		reglagesAvances: true,
@@ -47,7 +48,7 @@ export const AFFICHAGES: Record<VersionAffichee, Affichage> = {
 		archiviste: false,
 		barreDeSessions: false,
 		barreStatut: false,
-		quotasEtModeles: false,
+		boutonModeles: false,
 		pastilleMemoire: false,
 		gestesDuContexteVisibles: true,
 		reglagesAvances: false,

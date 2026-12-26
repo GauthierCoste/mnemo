@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # le commit d'une version : macOS est testé par release.yml, sur le même commit (les Mac de GitHub manquent parfois)
+        os: ${{ fromJSON(startsWith(github.event.head_commit.message, 'chore: version ') && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

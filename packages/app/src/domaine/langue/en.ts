@@ -224,7 +224,7 @@ export const en: Forme<typeof fr> = {
 			complete: {
 				titre: 'Full version',
 				repere: 'Every setting',
-				detail: 'Also includes the Archivist, which files the documents dropped in, the training of the confidence score, the quotas and the state of the models. The « Ask before writing » setting lets sensitive facts wait for approval.',
+				detail: 'Also includes the Archivist, which files the documents dropped in, the training of the confidence score and the state of the models. The « Ask before writing » setting lets sensitive facts wait for approval.',
 			},
 		},
 		choix: {

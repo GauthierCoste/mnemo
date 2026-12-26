@@ -3,8 +3,8 @@ import s from './Bouton.module.css';
 import { cx } from './classes.ts';
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-	/** `normal` : bouton courant ; `primaire` : l'action principale ; `icone` : bouton d'icône. */
-	genre?: 'normal' | 'primaire' | 'icone';
+	/** `normal` : bouton courant ; `primaire` : l'action principale ; `texte` : à la couleur principale, sans fond ni contour ; `icone` : bouton d'icône. */
+	genre?: 'normal' | 'primaire' | 'texte' | 'icone';
 	/** `.btn.s` : petit bouton. */
 	petit?: boolean;
 	/**
@@ -27,7 +27,7 @@ export function Bouton({ genre = 'normal', petit = false, indisponible = false, 
 	return (
 		<button
 			type={type}
-			className={cx(genre === 'icone' ? s.icone : s.bouton, genre === 'primaire' && s.primaire, petit && s.petit, className)}
+			className={cx(genre === 'icone' ? s.icone : s.bouton, genre === 'primaire' && s.primaire, genre === 'texte' && s.texte, petit && s.petit, className)}
 			{...reste}
 			{...(bloque ? { 'aria-disabled': true, 'aria-describedby': indisponible.raison } : {})}
 			onClick={clic}

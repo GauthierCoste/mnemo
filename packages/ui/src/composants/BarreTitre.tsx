@@ -42,12 +42,8 @@ export function BarreTitre(p: {
 				<kbd>{`${toucheCommande().libelle}K`}</kbd>
 			</button>
 			<div className={s.droite}>
-				{affichage.quotasEtModeles && (
-					<>
-						<Quotas />
-						<BoutonModeles />
-					</>
-				)}
+				<Quotas />
+				{affichage.boutonModeles && <BoutonModeles />}
 				{!affichage.barreDeSessions && <GestesDeSessions />}
 				{(affichage.archiviste || p.archivisteAttend || p.tiroirOuvert) && (
 					<button
@@ -89,7 +85,7 @@ function GestesDeSessions(): ReactNode {
 					</Bascule>
 				</>
 			)}
-			<Bouton petit genre="primaire" onClick={nav.demanderNouvelleSession}>
+			<Bouton petit genre="texte" onClick={nav.demanderNouvelleSession}>
 				{t.nouvelleCourt}
 			</Bouton>
 		</>
